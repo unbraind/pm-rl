@@ -1,7 +1,7 @@
 /** Benchmark, evaluation-provenance, and fail-closed leaderboard acceptance tests. */
 
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, execSync, spawnSync } from "node:child_process";
 import { assertMissingHostOption } from "./fixtures/extension-option-refusal.ts";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
@@ -261,7 +261,10 @@ test("packed leaderboard refuses an incomplete tracker read without emitting a p
   const env = { PATH: process.env.PATH, NODE_OPTIONS: process.env.NODE_OPTIONS, HOME: root, NPM_CONFIG_USERCONFIG: devNull, PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1" };
   const invocation = { cwd: root, env, encoding: "utf8" as const, timeout: testTime(60_000) };
   const repo = resolve(import.meta.dirname, "..");
-  const packed = execFileSync("npm", ["pack", "--json", "--ignore-scripts", "--foreground-scripts=false", "--pack-destination", root], { ...invocation, cwd: repo });
+  // The shell resolves npm.cmd on Windows. Keep the fixture path out of shell syntax.
+  const packed = execSync("npm pack --json --ignore-scripts --foreground-scripts=false", {
+    ...invocation, cwd: repo, env: { ...env, npm_config_pack_destination: root },
+  });
   const [archive] = JSON.parse(packed) as [{ filename: string }];
   const cli = [join(repo, "node_modules/@unbrained/pm-cli/dist/cli.js"), "--pm-path", pmRoot];
   execFileSync(process.execPath, [...cli, "package", "install", join(root, archive.filename), "--project", "--json"], invocation);
