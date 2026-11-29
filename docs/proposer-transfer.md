@@ -247,6 +247,8 @@ pm --pm-path "$scratch/.agents/pm" rl proposer transfer replay \
 
 The replay helper names its required tracker option `--pm-root`; the native pm
 CLI names the corresponding global option `--pm-path`.
+The replay helper requires at least one evaluation. An empty `evaluations`
+array raises `diagnostic_receipt_no_evaluations` before source access or tracker writes.
 The script fetches only the receipt's pinned public commits into scratch and
 rechecks public visibility, MIT licensing and commit reachability for every
 source before the first clone, fetch or checkout, including local fleet copies.
