@@ -209,15 +209,19 @@ export function parseEvaluationPlan(value: unknown, mode: ValidationMode = "read
     objective: label(p.objective), objective_version: label(p.objective_version), evaluation_context: label(p.evaluation_context, "context", mode), direction: p.direction as EvaluationPlan["direction"],
     reward_bounds: [b[0] as number, b[1] as number], criterion: { confidence: c.confidence, minSamples: c.minSamples, effectThreshold: c.effectThreshold },
     stopping: sequential ? stopping as SequentialStopping : { kind: "fixed", observations: members.length, independent_units: units.size } };
-  validateEvaluationIdentities(normalized);
+  validateEvaluationIdentities(normalized, mode);
   if (sequential && Buffer.byteLength(JSON.stringify(normalized)) > 1_048_576) refuse("eval_plan_invalid");
   evaluationPlanBody(normalized);
   return normalized;
 }
-/** Refuse overlapping causal artifact slots after normalization and at native write boundaries. @internal */
-export function validateEvaluationIdentities(plan: EvaluationPlan): void {
+/** Check the complete generated write schedule and refuse overlapping causal artifact slots. @internal */
+export function validateEvaluationIdentities(plan: EvaluationPlan, mode: ValidationMode = "read"): void {
+  if (mode === "read" && plan.ordering !== "causal/1") return;
+  const planId = evaluationPlanId(plan.candidate, mode);
+  const outcomes = evaluationOutcomeIds(plan, planId);
+  if (mode === "write") for (const id of outcomes) identifier(id);
   if (plan.ordering !== "causal/1") return;
-  const identities = [plan.candidate, plan.incumbent, (plan.stopping as SequentialStopping).review, evaluationPlanId(plan.candidate), ...evaluationOutcomeIds(plan)];
+  const identities = [plan.candidate, plan.incumbent, (plan.stopping as SequentialStopping).review, planId, ...outcomes];
   if (new Set(identities).size !== identities.length) refuse("eval_plan_invalid");
 }
 /** Preflight the actual persisted wrapper, including duplicated incumbent identity and cohort expansion. */
@@ -225,7 +229,7 @@ function evaluationPlanBody(plan: EvaluationPlan): string { return encodeBounded
 /** Preview and persistence use the same complete evidence-envelope encoding contract. */
 function evaluationResultBody(comparison: string, observations: readonly EvaluationObservation[]): string { return encodeBoundedJson({ comparison, observations }); }
 /** A stable candidate reservation prevents changing the plan for the same generation. */
-export function evaluationPlanId(candidate: string, mode: ValidationMode = "read"): string { return `${label(candidate, "item", mode)}-evaluation-plan`; }
+export function evaluationPlanId(candidate: string, mode: ValidationMode = "read"): string { return schemaIdentity(`${label(candidate, "item", mode)}-evaluation-plan`, "item", mode); }
 /** Share the complete future decision-slot schedule with actual readers and writers. @internal */
 export function evaluationOutcomeIds(plan: EvaluationPlan, id = evaluationPlanId(plan.candidate)): string[] {
   return [...(plan.stopping.kind === "sequential" ? evaluationLookIds(id, plan.stopping.looks.length) : [`${id}-result`]), ...(plan.shadow === undefined ? [] : shadowEvidenceIds(plan, `${id}-shadow`))];
@@ -328,8 +332,13 @@ export async function resolveEvaluationPlan(client: PmClient, value: unknown, mo
   const parsed = parseEvaluationPlan(value, mode);
   const prefix = String((await identifierClient(client).config("project", "get", "id_prefix")).nested_setting!.value);
   const resolved = { ...parsed, candidate: canonicalizeIdentifier(parsed.candidate, prefix), incumbent: canonicalizeIdentifier(parsed.incumbent, prefix), stopping: parsed.stopping.kind === "fixed" ? parsed.stopping : { ...parsed.stopping, review: canonicalizeIdentifier(parsed.stopping.review, prefix) } };
-  validateEvaluationIdentities(resolved);
+  validateEvaluationIdentities(resolved, mode);
   return resolved;
+}
+/** Before a new native write, validate the supplied declaration and the slots after SDK prefix expansion. @internal */
+export function validateNewEvaluationPlan(input: unknown, resolved: EvaluationPlan): void {
+  parseEvaluationPlan(input, "write");
+  validateEvaluationIdentities(resolved, "write");
 }
 /** Register before candidate creation; repeat identical declarations safely, refusing edited designs. */
 export async function registerEvaluationPlan(client: PmClient, value: unknown): Promise<RegisteredEvaluationPlan> {
@@ -339,12 +348,12 @@ export async function registerEvaluationPlan(client: PmClient, value: unknown): 
 }
 /** Create a previously validated reservation; sequential callers hold all provenance locks. */
 async function registerParsedPlan(client: PmClient, plan: EvaluationPlan, input: unknown): Promise<RegisteredEvaluationPlan> {
-  if (plan.stopping.kind === "sequential") await reviewSequentialPlan(client, plan);
   const prefix = label((await identifierClient(client).config("project", "get", "id_prefix")).nested_setting!.value);
   if (canonicalizeIdentifier(plan.candidate, prefix) !== plan.candidate) refuse("eval_plan_invalid");
   const existing = await readEvaluationPlan(client, plan.candidate);
+  if (existing === null) validateNewEvaluationPlan(input, plan);
+  if (plan.stopping.kind === "sequential") await reviewSequentialPlan(client, plan);
   if (existing !== null) { if (existing.comparison !== evaluationComparison(plan)) refuse("eval_plan_drift"); return existing; }
-  parseEvaluationPlan(input, "write"); // A retry of an existing declaration is a read, not a new write.
   if (await optionalItem(client, plan.candidate) !== null) refuse("eval_plan_late");
   const incumbent = await optionalItem(client, plan.incumbent);
   if (incumbent === null || incumbent.type !== "Generation" || incumbent.id !== plan.incumbent || typeof incumbent.affected_version !== "string" || incumbent.affected_version.length === 0) refuse("eval_plan_missing");

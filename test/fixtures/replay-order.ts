@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 
 /** Hash authoritative public records only; SDK caches are disposable derived state. Each path and body is
  * length-prefixed, so moving bytes between a file name and file contents always changes the digest. */
@@ -14,7 +14,7 @@ export function trackerDigest(root: string): string {
       const path = join(directory, entry.name);
       if (entry.isDirectory() && !["runtime", "locks", "search", "transactions"].includes(entry.name)) visit(path);
       if (entry.isFile() && /\.(toon|jsonl|json)$/.test(entry.name)) {
-        const name = Buffer.from(relative(root, path)), body = readFileSync(path);
+        const name = Buffer.from(relative(root, path).split(sep).join("/")), body = readFileSync(path);
         hash.update(`${name.length}:`).update(name).update(`${body.length}:`).update(body);
       }
     }

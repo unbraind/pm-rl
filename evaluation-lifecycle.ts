@@ -4,7 +4,7 @@ import type { GetResult, PmClient } from "@unbrained/pm-cli/sdk/core";
 import type { HistoryResult } from "@unbrained/pm-cli/sdk/query";
 import { createVerifiedItem, extractGenerationSpec, generationProvenance, hashJson, orderedHistoryEntries, readCompleteLoopItem, type JsonValue } from "./index.ts";
 import { identifierClient } from "./state-boundary.ts";
-import { evaluationComparison, evaluationPlanId, evaluationOutcomeIds, validateEvaluationIdentities, optionalItem, refuse, resolveEvaluationPlan, verifyCreatedRecord, type EvaluationPlan } from "./evaluation-plan.ts";
+import { evaluationComparison, evaluationPlanId, evaluationOutcomeIds, validateNewEvaluationPlan, optionalItem, refuse, resolveEvaluationPlan, verifyCreatedRecord, type EvaluationPlan } from "./evaluation-plan.ts";
 import { withEvaluationLease, type SequentialStopping } from "./sequential-evaluation.ts";
 import { encodeBoundedJson, parseBoundedJson } from "./tracker-record.ts";
 
@@ -123,17 +123,24 @@ export async function createCausalEvaluationArtifact(client: PmClient, plan: Eva
 }
 /** Approve the exact causal sequential design before its Plan exists; approval grants no promotion budget. */
 export async function approveEvaluationPlan(client: PmClient, value: unknown): Promise<{ id: string; comparison: string }> {
-  const plan = await resolveEvaluationPlan(client, value, "write");
+  const plan = await resolveEvaluationPlan(client, value);
   if (plan.ordering !== "causal/1") refuse("eval_plan_stopping");
   const id = (plan.stopping as SequentialStopping).review;
   return withEvaluationLease(client, plan.candidate, [], async () => {
-    validateEvaluationIdentities(plan);
-    if (await optionalItem(client, id) === null) {
-      for (const future of [evaluationPlanId(plan.candidate), plan.candidate, ...evaluationOutcomeIds(plan)]) if (await optionalItem(client, future) !== null || await optionalItem(client, future, "1") !== null) refuse("eval_plan_late", future);
-    }
     const comparison = evaluationComparison(plan);
-    const result = await createCausalEvaluationArtifact(client, plan, { id, type: "Decision", title: "Reviewed causal evaluation design", body: encodeBoundedJson({ format: "pm-rl/sequential-review/1", comparison }) }, [{ id, stage: 0 }]);
-    await verifyCreatedRecord(client, (await readCompleteLoopItem(client, result.item.id)).item);
-    return { id: result.item.id, comparison };
+    const options = { id, type: "Decision", title: "Reviewed causal evaluation design", body: encodeBoundedJson({ format: "pm-rl/sequential-review/1", comparison }) };
+    const artifacts = [{ id, stage: 0 }];
+    const existing = await optionalItem(client, id);
+    let reviewId: string;
+    if (existing !== null) {
+      await verifyCausalEvaluationRetry(client, plan, options, artifacts);
+      reviewId = existing.id;
+    } else {
+      validateNewEvaluationPlan(value, plan);
+      for (const future of [evaluationPlanId(plan.candidate), plan.candidate, ...evaluationOutcomeIds(plan)]) if (await optionalItem(client, future) !== null || await optionalItem(client, future, "1") !== null) refuse("eval_plan_late", future);
+      reviewId = (await createCausalEvaluationArtifact(client, plan, options, artifacts)).item.id;
+    }
+    await verifyCreatedRecord(client, (await readCompleteLoopItem(client, reviewId)).item);
+    return { id: reviewId, comparison };
   });
 }
