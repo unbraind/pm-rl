@@ -6,8 +6,29 @@ status: open
 priority: 2
 tags[2]: "gh:unbraind/pm-rl#168","github_author:unbraind"
 created_at: "2026-11-12T05:40:51Z"
-updated_at: "2026-11-16T07:59:53.432Z"
+updated_at: "2026-11-29T18:47:06.430Z"
 author: pm-github
+comments[8]{created_at,author,text}:
+  "2026-11-29T15:50:53.152Z",codex-agent,"Reproduced on 7a12925: a real non-Git tracker approved and registered a 194-byte Plan whose first look was 201 bytes. The write-mode helper returned a 202-byte Plan ID. The same nested replay record hashed differently using POSIX and Win32 relative paths. Validate the final reserved IDs on new declarations, including project prefix and future results, while preserving stored reads and retries. Encode replay hierarchy with forward slashes."
+  "2026-11-29T15:57:10.830Z",codex-agent,"Five single-change behavioral reverts in a disposable source copy each failed the intended assertion, and the restored function passed the same test (5 failures, 5 passing restorations). Removing final Plan validation accepted a 201-byte UTF-8 ID. Removing schedule validation accepted the oversized tenth look. Omitting prefix-expanded validation allowed creation. Validating an existing reviewed design as a new write broke its verified retry. Reverting separator normalization changed the Win32 nested, UTF-8, length-framed SHA-256. Focused suite: 8 passed, zero failures or skips."
+  "2026-11-29T16:03:43.508Z",codex-agent,"Packed CLI check on a non-Git tracker: Node and Bun each produced four expected refusals for oversized approvals and fixed registrations, with unchanged authoritative records. For a candidate at the 200-byte outcome boundary, approve, register and show each matched across decoded TOON and JSON (six successful calls per runtime). The pinned linked test runner passed all eight focused tests."
+  "2026-11-29T16:47:17.324Z",codex-agent,The final-code archive installed with npm and Bun against the pinned SDK; four boundary and legacy-read assertions passed in each installed project. The shared clone's physical-object identity check encountered one unlisted address; running the same gate in a single-branch transport clone of the base approved all five addresses. The directly referencing suites and privacy tests are running at quick CI depth. Three process-publication tests need an unchanged-threshold retry.
+  "2026-11-29T17:46:05.205Z",codex-agent,"The released native 201-byte Plan retried with the original comparison and creation timestamp. The frozen-main controller compatibility corpus also passed 15 cases. On the shared runner a cold import of the reference trainer alone took 6.96 seconds, above the process fixture's five-second wall allowance. Two runs using the Node compile cache took 3.86 and 4.01 seconds. Use the same product allowance for the targeted retry."
+  "2026-11-29T18:28:55.129Z",codex-agent,"Verified the rebuilt 279-entry npm archive against the final production modules. Independent npm and Bun installs each passed four SDK boundary checks. Each runtime also rejected four oversized declarations with unchanged native history and completed six CLI invocations covering approve, register and show. All three decoded TOON successes matched JSON on each runtime."
+  "2026-11-29T18:36:38.297Z",codex-agent,"Two more independent behavioral reverts on the final source failed their selected tests: deferring new-slot admission until after review reported eval_plan_evidence instead of rl_identifier_invalid; applying new-write admission to a released 201-byte Plan rejected its verified registration retry. Restoring each passed 1/1. Across all seven mutants, 7/7 were detected and 7/7 restored runs passed. Both linked test commands passed again on the final source (8/8 identifier/replay and 1/1 released retry)."
+  "2026-11-29T18:46:59.727Z",codex-agent,"Local gates covered 23 targeted files under quick depth, including identity and privacy tests. The first pass across distinct files had 375 passed, six failed, four cancelled, one deep-only matrix skipped. Three process-publication tests passed 3/3 on retry with a warm compile cache and their original trainer budgets. The three proposer controller cases (and previously cancelled children) passed 11/11 plus 1/1 with the supported harness timeout scale 3; actual parent times were 177, 321, and 264 seconds, all inside the original 300/600/300 seconds. Overall 385 distinct passes, one deep-only skip. Packed privacy checks exercised 48 private aliases per runtime. Typecheck, build, test build, lint, duplicate detection (zero clones across 65 files) and docstrings (596 declarations) passed. Working-tree identity audit sees an unrelated non-allowlisted shared object; auditing the isolated branch object closure passes. Feature reverts and consumer results are above. Exact-head coverage and quick release checks run in pull-request CI; full npm and Bun release gates are CI Deep."
+files[6]{path,scope}:
+  evaluation-lifecycle.ts,project
+  evaluation-plan.ts,project
+  test/evaluation-compatibility.test.ts,project
+  test/evaluation-id-limits.test.ts,project
+  test/evaluation-replay-order.test.ts,project
+  test/fixtures/replay-order.ts,project
+tests[2]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=1 test/evaluation-id-limits.test.ts test/evaluation-replay-order.test.ts,project,300,codex-agent,"2026-11-29T15:55:42.014Z",local_mutation,fix/plan-look-id-limits-and-portable-digests
+  node --test --test-concurrency=1 --test-name-pattern=201-byte test/evaluation-compatibility.test.ts,project,180,codex-agent,"2026-11-29T17:21:27.050Z",local_mutation,fix/plan-look-id-limits-and-portable-digests
+docs[1]{path,scope}:
+  docs/evaluation-lifecycle.md,project
 github_close_reason: ""
 github_closed_at: ""
 github_created_at: "2026-11-12T05:40:51Z"
