@@ -6,6 +6,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { PmClient } from "@unbrained/pm-cli/sdk/core";
 import { init } from "@unbrained/pm-cli/sdk/runtime";
 import { hashJson, type JsonValue } from "../../json-identity.ts";
+import { expectedFail } from "../../refuse.ts";
 import { buildImproverDataset, IMPROVER_ROLES, readImproverTasks, type ImproverDataset } from "../../improver-data.ts";
 import { archiveTransferCorpus, evaluateTransfer, parseTransferDesign, planTransferArchive, recordTransferEvaluation, recordTransferPlan, replayTransferEvaluation, verifyTransferCorpus, type TransferCorpus, type TransferDesign, type TransferPair, type TransferReport } from "../../proposer-transfer.ts";
 import { copyImproverSources } from "../../scripts/live-improver.ts";
@@ -62,10 +63,18 @@ function diagnosticReceiptShape(value: unknown): asserts value is DiagnosticRece
   assert.ok(value.evaluations.every((row: unknown) => receiptObject(row) && typeof row.digest === "string" && typeof row.role === "string" && ["meta", "audit"].includes(row.role) && Number.isSafeInteger(row.look) && Array.isArray(row.pairs) && row.pairs.every((pair: unknown) => receiptObject(pair) && typeof pair.id === "string" && typeof pair.candidate === "number" && typeof pair.incumbent === "number") && receiptObject(row.report)), "diagnostic_receipt_shape");
 }
 
+/** A diagnostic replay needs at least one measurement to reconstruct and verify. */
+function requireDiagnosticEvaluations(receipt: DiagnosticReceipt): void {
+  if (receipt.evaluations.length === 0) {
+    expectedFail("Supply a diagnostic receipt with at least one transfer evaluation.", "diagnostic_receipt_no_evaluations");
+  }
+}
+
 /** Authenticate every receipt field before using its public source declarations or scores. */
 export function readDiagnosticReceipt(file: string): DiagnosticReceipt {
   const value: unknown = parseBoundedJson(readFileSync(file, "utf8"));
   diagnosticReceiptShape(value);
+  requireDiagnosticEvaluations(value);
   const { digest, ...record } = value;
   assert.equal(value.format, "pm-rl/proposer-diagnostic-receipt/1");
   assert.equal(hashJson(record as unknown as JsonValue), digest, "diagnostic_receipt_digest");
@@ -79,6 +88,7 @@ export function readDiagnosticReceipt(file: string): DiagnosticReceipt {
 
 /** Fetch only public pinned snapshots into scratch; optional fleet mirrors are read-only clone sources. */
 export function rebuildDiagnosticCorpus(receipt: DiagnosticReceipt, scratch: string, fleet?: string): TransferCorpus {
+  requireDiagnosticEvaluations(receipt);
   const sources = receipt.full_manifest.sources;
   const copies = join(scratch, "sources");
   let directories: string[];
@@ -106,6 +116,7 @@ export function rebuildDiagnosticCorpus(receipt: DiagnosticReceipt, scratch: str
 
 /** Recompute reports before writes, then verify native root, shard, plan and evaluation addresses. */
 export async function restoreDiagnosticReceipt(client: PmClient, receipt: DiagnosticReceipt, corpus: TransferCorpus): Promise<readonly string[]> {
+  requireDiagnosticEvaluations(receipt);
   assert.deepEqual(corpus.manifest, receipt.manifest, "diagnostic_manifest_drift");
   const planned = planTransferArchive(corpus);
   assert.deepEqual(planned.root.shards, receipt.archive.shards, "diagnostic_shard_drift");
