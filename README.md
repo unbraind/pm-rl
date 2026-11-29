@@ -266,7 +266,10 @@ The first slice fails closed when context would otherwise become misleading:
    has exactly one answer. A Run whose body lacks the environment snapshot or configuration sections `rl run start`
    writes is refused (`run_body_unreadable`) rather than diffed against an invented empty configuration.
 7. **Incomparable or contaminated evaluations cannot be ranked.** `pm rl leaderboard` certifies
-   a complete, unbounded tracker inventory before filtering EvalResults. It refuses
+   a complete, unbounded tracker inventory before filtering EvalResults. If even an unrelated
+   item is unreadable, the command exits with code 1 and leaves stdout empty. With `--json`,
+   stderr carries `list_source_incomplete`. In default TOON mode, stderr describes the
+   incomplete read. For a complete inventory, the command refuses
    (`environment_version_mismatch`) when rows span more than one environment version and names every
    version, because cross-version scores do not share a measurement context. It also refuses
    (`benchmark_contaminated`) when the benchmark's immutable contamination graph names the training

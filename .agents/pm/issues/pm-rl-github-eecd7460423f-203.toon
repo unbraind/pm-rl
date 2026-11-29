@@ -1,0 +1,35 @@
+id: pm-rl-github-eecd7460423f-203
+title: "Unmet spec criteria: leaderboard proof for incomplete tracker reads"
+description: "GH issue #203: https://github.com/unbraind/pm-rl/issues/203 · author @unbraind · created 2026-11-24T19:11:54Z · updated 2026-11-24T19:11:54Z"
+type: Issue
+status: open
+priority: 2
+tags[2]: "gh:unbraind/pm-rl#203","github_author:unbraind"
+created_at: "2026-11-24T19:11:54Z"
+updated_at: "2026-11-29T10:30:09.744Z"
+author: pm-github
+comments[6]{created_at,author,text}:
+  "2026-11-29T09:31:32.525Z",codex-agent,"Review found one leaderboard command and no existing test for a partial SDK inventory. Reproducing with an independently unreadable item beside a valid evaluation, then checking the installed command in JSON and TOON."
+  "2026-11-29T09:32:16.322Z",codex-agent,Reproduced on unchanged main. One EvalResult ranked when the tracker was healthy. Damaging an unrelated Task left that EvalResult visible in a permissive list with completeness.status=partial and unreadable_item_count=1. The real SDK and leaderboard returned list_source_incomplete (exit 1). The packed Node and Bun CLI each returned exit 1 and empty stdout in JSON and default TOON mode. The existing suite exercises graph damage but lacks this inventory failure. No runtime fix is needed.
+  "2026-11-29T09:37:47.487Z",codex-agent,"The identity audit on the shared object database rejected one address before this branch had any commits. A fresh GitHub main-and-tags object database passed the same audit (5 approved addresses). The final branch will be audited there too. Leaderboard scope has one CLI handler, one ranker and one table renderer; every installed consumer uses the same handler."
+  "2026-11-29T09:39:19.876Z",codex-agent,"Behavioural revert proof against two disposable rebuilt packages, with only showLeaderboard changed. Replacing listAllComplete with a permissive full-body list returned exit 0 and one rank on the damaged tracker. All four Node/Bun × JSON/TOON cases failed at the exit-code assertion (0 instead of 1). Keeping the strict read and writing an empty rows envelope before rethrowing retained exit 1 but failed all four empty-stdout assertions. Healthy controls passed before damage in both mutations. The package branch contains neither mutation."
+  "2026-11-29T09:43:30.960Z",codex-agent,"The restored leaderboard test file passed 15/15, including four packed consumer cases. The linked pm test ran in its default isolated schema context, with one command passed and 5/5 tests (zero skips). Typecheck, test compilation, lint, and docstrings passed (595 declarations across 66 files). Targeted documentation and identity suites are running."
+  "2026-11-29T10:30:01.760Z",codex-agent,"Targeted local result: 15/15 leaderboard tests. Nine additional identity, changelog and README-consuming files reported 196 passed, 0 failed and one depth-based skip out of 197. The skipped long checkpoint-ownership case passed separately at full depth (1/1), covering all 197 cases. Public diff scan found zero local paths, account names or hostnames. Changed paths are test/leaderboard.test.ts, README.md, RECURSIVE_TRAINING.md, and this imported issue and history. The existing strict SDK read already covers the only leaderboard command. No additional component defect was observed. Coverage and full release gates are reserved for CI."
+files[1]{path,scope}:
+  test/leaderboard.test.ts,project
+tests[1]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=1 --test-name-pattern=packed.leaderboard test/leaderboard.test.ts,project,360,codex-agent,"2026-11-29T09:35:37.658Z",local_mutation,feat/leaderboard-proof-incomplete-reads
+docs[2]{path,scope}:
+  README.md,project
+  RECURSIVE_TRAINING.md,project
+github_close_reason: ""
+github_closed_at: ""
+github_created_at: "2026-11-24T19:11:54Z"
+github_link_only: false
+github_number: 203
+github_release: ""
+github_state: open
+github_state_reason: unspecified
+github_updated_at: "2026-11-24T19:11:54Z"
+github_url: "https://github.com/unbraind/pm-rl/issues/203"
+body: "> Leaderboard exits non-zero for mixed environment versions, contaminated suites, malformed EvalResults, and incomplete reads\n\nExisting tests in `test/leaderboard.test.ts` verify typed nonzero results for mixed environment versions and benchmark contamination, malformed EvalResult bodies, and incomplete or ambiguous EvalResult edges. The `index.ts` calls `listAllComplete` before ranking. The graph test covers damaged edges within a complete inventory. Incomplete SDK enumeration still needs a command regression.\n\nAdd a leaderboard regression with an incomplete tracker read. Assert a nonzero refusal and no successful or partial ranking in the command result. Use a temporary tracker with a real SDK failure where practical."
