@@ -2,9 +2,11 @@ import { testTime } from "./support/depth.ts";
 /** Powered storage regressions retain released formats and use real native SDK histories. */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, rmSync } from "node:fs";
+import { devNull } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { execFileSync, spawnSync } from "node:child_process";
+import { npmPack } from "../scripts/npm-pack.ts";
 import { isPmCliExpectedError } from "@unbrained/pm-cli/sdk/runtime";
 import type { PmClient } from "@unbrained/pm-cli/sdk/core";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
@@ -229,9 +231,9 @@ test("per-look meta members obey exact budgets for uneven cohorts in source and 
     const source = join(scratch, "source"); mkdirSync(source);
     assert.equal(await checkProposerBudgets(source, dataset), 8);
     const root = process.cwd();
-    const environment = { PATH: process.env.PATH, HOME: scratch, NPM_CONFIG_USERCONFIG: "/dev/null", npm_config_userconfig: "/dev/null", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-    const packed = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", scratch], { cwd: root, env: environment, encoding: "utf8", timeout: testTime(60_000) })) as { filename: string }[];
-    execFileSync("tar", ["-xf", join(scratch, packed[0].filename), "-C", scratch]); symlinkSync(join(root, "node_modules"), join(scratch, "node_modules"), "dir");
+    const environment = { PATH: process.env.PATH, HOME: scratch, NPM_CONFIG_USERCONFIG: devNull, npm_config_userconfig: devNull, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1", PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1" };
+    const packed = JSON.parse(npmPack("json", scratch, { cwd: root, env: environment, timeout: testTime(60_000) })) as { filename: string }[];
+    execFileSync("tar", ["-xf", join(scratch, packed[0].filename), "-C", scratch]); symlinkSync(join(root, "node_modules"), join(scratch, "node_modules"), process.platform === "win32" ? "junction" : "dir");
     const consumer = readFileSync(join(import.meta.dirname, "fixtures/proposer-budget-consumer.ts"), "utf8").replaceAll(/"\.\.\/\.\.\/([^"/]+)\.ts"/g, '"./package/dist/$1.js"') + '\nconsole.log(JSON.stringify({ budget_cases: await checkProposerBudgets(process.cwd(), process.argv[2]), non_git: true }));\n';
     writeFileSync(join(scratch, "consumer.ts"), consumer);
     for (const runtime of [process.execPath, "bun"]) {

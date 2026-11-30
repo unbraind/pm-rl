@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { npmPack } from "../scripts/npm-pack.ts";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -210,7 +211,7 @@ test("the packed tarball can actually be imported, so no reachable module is lef
   const repoRoot = resolve(import.meta.dirname, "..");
   const scratch = mkdtempSync(join(repoRoot, ".pack-import-"));
   try {
-    const packed = execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["pack", "--silent", "--pack-destination", scratch], { cwd: repoRoot, encoding: "utf8", shell: process.platform === "win32" }).trim().split("\n").pop()!;
+    const packed = npmPack("silent-with-scripts", scratch, { cwd: repoRoot }).trim().split("\n").pop()!;
     execFileSync("tar", ["-xzf", join(scratch, packed), "-C", scratch]);
     const entry = join(scratch, "package", "dist", "index.js");
     // Imported in a CHILD process, not this one. A dynamic import is the only

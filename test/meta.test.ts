@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { execFileSync, fork } from "node:child_process";
+import { fork } from "node:child_process";
+import { npmPack } from "../scripts/npm-pack.ts";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hostname } from "node:os";
@@ -299,7 +300,7 @@ test("operational and unclassified inner refusals never become persisted recipe 
 });
 
 test("published meta documentation includes every linked evidence receipt", () => {
-  const packed = JSON.parse(execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], { cwd: new URL("..", import.meta.url), encoding: "utf8", timeout: 30_000 })) as { files: { path: string }[] }[];
+  const packed = JSON.parse(npmPack("dry-run-json", undefined, { cwd: new URL("..", import.meta.url), timeout: 30_000 })) as { files: { path: string }[] }[];
   const files = new Set(packed[0].files.map((file) => file.path));
   const documentation = readFileSync(new URL("../docs/meta-recursive.md", import.meta.url), "utf8");
   for (const receipt of ["meta-live-evidence.json", "meta-sanity-evidence.json"]) {

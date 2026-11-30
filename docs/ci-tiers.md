@@ -5,6 +5,10 @@ The PR tier runs on pull requests and dispatch, cancels superseded PR runs,
 and bounds each job to 22 minutes (target: at most 15 minutes). Main pushes no longer duplicate that tier.
 CodeQL is not required by main branch protection.
 
+The Windows npm pack shim job runs the focused pack tests with Node 22 on
+`windows-latest`. It checks that the standard `npm.cmd` shim packs a fixture
+into a path containing spaces and returns the expected receipt.
+
 Node 22 quick tests run in three non-required `quick-shard (22, 1..3)` jobs.
 The launcher assigns every `test/*.test.ts` file to one shard using measured
 file durations. The required `test (22)` check is their aggregate.

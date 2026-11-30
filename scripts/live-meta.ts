@@ -1,6 +1,7 @@
 /** Opt-in acceptance over real public fleet history, with a whole-run watchdog and retained local evidence. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { npmPack } from "./npm-pack.ts";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { PmClient } from "@unbrained/pm-cli/sdk/core";
@@ -92,7 +93,7 @@ if (isMainInvocation(process.argv, import.meta.url)) await liveMetaMain(process.
 export function runPackedMeta(root: string, pmRoot: string, request: MetaRequest, timeout: number): MetaReport {
   const cli = resolve(import.meta.dirname, "../node_modules/@unbrained/pm-cli/dist/cli.js");
   const environment = { ...process.env, PM_PATH: pmRoot, PM_AUTHOR: "codex-agent" };
-  const [{ filename }] = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", root], { cwd: resolve(import.meta.dirname, ".."), encoding: "utf8" })) as { filename: string }[];
+  const [{ filename }] = JSON.parse(npmPack("json", root, { cwd: resolve(import.meta.dirname, "..") })) as { filename: string }[];
   execFileSync(process.execPath, [cli, "package", "install", join(root, filename), "--project", "--json"], { cwd: root, env: environment, timeout, stdio: "pipe" });
   const output = execFileSync(process.execPath, [cli, "rl", "meta", "run", request.id, "--file", join(root, "programme.json"), "--dataset", request.dataset, "--approval", request.approval, "--proposer", "seeded", "--json"], { cwd: root, env: environment, timeout, encoding: "utf8", maxBuffer: 4 * 1024 * 1024 });
   return (JSON.parse(output) as { details: MetaReport }).details;

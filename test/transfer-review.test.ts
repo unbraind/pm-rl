@@ -104,8 +104,10 @@ test("disposable transfer fixtures remove complete and partially initialized SDK
     } finally { if (location !== "") rmSync(location, { recursive: true, force: true }); }
   }
   const w = await processWorkspace(); const temp = join(w.root, "child-temp"); mkdirSync(temp);
-  const failed = spawnSync(process.execPath, [resolve(import.meta.dirname, "fixtures/transfer-cli.ts")], { cwd: resolve(import.meta.dirname, ".."), env: { PATH: "", HOME: w.root, TMPDIR: temp }, encoding: "utf8", timeout: testTime(30_000) });
-  assert.equal(failed.status, 1); assert.match(failed.stderr, /spawnSync npm ENOENT/);
+  const environment = { PATH: "", HOME: w.root, TMPDIR: temp, TMP: temp, TEMP: temp, PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1" };
+  const failed = spawnSync(process.execPath, [resolve(import.meta.dirname, "fixtures/transfer-cli.ts")], { cwd: resolve(import.meta.dirname, ".."), env: environment, encoding: "utf8", timeout: testTime(30_000) });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, process.platform === "win32" ? /Command failed: npm\.cmd pack/ : /spawnSync npm ENOENT/);
   assert.deepEqual(readdirSync(temp), []);
 });
 

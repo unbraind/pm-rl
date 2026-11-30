@@ -1,6 +1,7 @@
 /** Opt-in public-tracker acceptance with a 20-minute process watchdog and scratch-only source copies. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { npmPack } from "./npm-pack.ts";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { PmClient } from "@unbrained/pm-cli/sdk/core";
@@ -67,7 +68,7 @@ export async function liveImproverWorker(fleet: string, pins = improverLivePins(
   const approval = await client.create({ id: "approval", type: "Decision", title: "Approve fixed recursive improver acceptance", body: `\`\`\`json\n${JSON.stringify(spec)}\n\`\`\`` });
   const cli = join(repo, "node_modules/@unbrained/pm-cli/dist/cli.js");
   const environment = { ...process.env, PM_PATH: initialized.path, PM_AUTHOR: "codex-agent" };
-  const [{ filename }] = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", root], { cwd: repo, encoding: "utf8" })) as { filename: string }[];
+  const [{ filename }] = JSON.parse(npmPack("json", root, { cwd: repo })) as { filename: string }[];
   execFileSync(process.execPath, [cli, "package", "install", join(root, filename), "--project", "--json"], { cwd: project, env: environment, timeout: 60_000, stdio: "pipe" });
   // Include dataset construction, packaging and installation in the original deadline.
   const bounded = { ...config, timeout_ms: Math.floor(config.timeout_ms - (now() - started)) };
