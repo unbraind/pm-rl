@@ -2,6 +2,7 @@ import { testTime } from "./support/depth.ts";
 /** Packed real-CLI acceptance: recursive learning, artifacts, refusals and CPU budget. */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { npmPack } from "../scripts/npm-pack.ts";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +26,7 @@ test("packed pm CLI performs three real LM generations and records contamination
     // runs `pm merge install`, which must not see the fixture's PM_PATH, and its
     // output must stay out of the --json receipt (--foreground-scripts=false).
     const { PM_PATH: _fixtureTracker, ...packEnv } = env;
-    const pack = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--foreground-scripts=false", "--json", "--pack-destination", root], { encoding: "utf8", env: { ...packEnv, npm_config_ignore_scripts: "true" } })) as Array<{ filename: string }>;
+    const pack = JSON.parse(npmPack("quiet-json", root, { env: { ...packEnv, npm_config_ignore_scripts: "true" } })) as Array<{ filename: string }>;
     const archive = join(root, pack[0]!.filename);
     execFileSync(process.execPath, [cli, "package", "install", archive, "--project", "--json"], { cwd: root, env, stdio: "pipe", timeout: testTime(60_000) });
     const config = JSON.parse(readFileSync(new URL("../examples/loop-lm.json", import.meta.url), "utf8")) as Record<string, unknown>;

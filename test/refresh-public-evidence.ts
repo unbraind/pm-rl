@@ -8,6 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { npmBuild, npmPack } from "../scripts/npm-pack.ts";
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
@@ -45,7 +46,7 @@ function run(runtime: string, script: string, args: string[], label: string): vo
 /** Build a fresh archive and verify every shipped file against the working tree. */
 function pack(name: string): { archive: string; sha256: string; files: string[]; runtime: Map<string, Buffer> } {
   const directory = join(out, name); mkdirSync(directory);
-  const result = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", directory], { encoding: "utf8" })) as { filename: string; files: { path: string }[] }[];
+  const result = JSON.parse(npmPack("json", directory)) as { filename: string; files: { path: string }[] }[];
   assert.equal(result.length, 1);
   const archive = join(directory, result[0].filename), extracted = join(directory, "unpacked"); mkdirSync(extracted);
   execFileSync("tar", ["-xzf", archive, "-C", extracted]);
@@ -60,7 +61,7 @@ function pack(name: string): { archive: string; sha256: string; files: string[];
 /** Decode generated acceptance JSON without manufacturing public replay values. */
 function receipt(file: string): Record<string, unknown> { return JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>; }
 
-execFileSync("npm", ["run", "build"], { stdio: "inherit" });
+npmBuild({ stdio: "inherit" });
 const prepared = pack("prepare"), publicReceipts = new Map<string, Record<string, unknown>>();
 for (const runtime of ["node", "bun"]) {
   const output = join(out, `${runtime}-sequential.json`), fixture = join(out, `${runtime}-fixture.json`);

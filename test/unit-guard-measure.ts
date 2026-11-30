@@ -36,7 +36,8 @@
  * ```
  */
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
+import { npmBuild, npmPack } from "../scripts/npm-pack.ts";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -54,20 +55,15 @@ const repoRoot = resolve(import.meta.dirname, "..");
 const tokenizer = getEncoding("o200k_base");
 /** Count context tokens exactly as the pinned o200k_base tokenizer does. */
 function tokens(text: string): number { return tokenizer.encode(text).length; }
-/** Run one build/pack step quietly, forwarding output only on failure. */
-function step(command: string, args: readonly string[]): string {
-  const result = spawnSync(command, args, { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: toolEnv });
-  if (result.status !== 0) { process.stderr.write(`${result.stdout ?? ""}${result.stderr ?? ""}`); throw new Error(`${command} ${args.join(" ")} failed with status ${result.status}`); }
-  return result.stdout ?? "";
-}
 const toolEnv: NodeJS.ProcessEnv = { ...process.env, NPM_CONFIG_USERCONFIG: devNull, npm_config_userconfig: devNull };
 for (const key of Object.keys(toolEnv)) if (/token|secret|password|credential|api_?key|NPM_MEDIA_SERVER/i.test(key)) delete toolEnv[key];
+const npmOptions = { cwd: repoRoot, env: toolEnv, stdio: "pipe" as const };
 const scratch = mkdtempSync(join(tmpdir(), "rl-unit-guard-measure-"));
 const archiveDirectory = join(scratch, "archive");
 try {
-  step("npm", ["run", "build"]);
+  npmBuild(npmOptions);
   mkdirSync(archiveDirectory);
-  const archiveName = step("npm", ["pack", "--ignore-scripts", "--pack-destination", archiveDirectory, "--quiet"]).trim().split("\n").at(-1)!.trim();
+  const archiveName = npmPack("quiet", archiveDirectory, npmOptions).trim().split("\n").at(-1)!.trim();
   const archive = join(archiveDirectory, archiveName);
   const tracker = await init("rl", { defaults: true, author: "unit-guard-measure", agentGuidance: "skip" }, { cwd: scratch, pmRoot: join(scratch, ".agents/pm") });
   const commandEnv: NodeJS.ProcessEnv = { ...toolEnv, PM_PATH: tracker.path, PM_AUTHOR: "unit-guard-measure", GIT_CEILING_DIRECTORIES: scratch };

@@ -6,8 +6,21 @@ status: open
 priority: 2
 tags[2]: "gh:unbraind/pm-rl#218","github_author:unbraind"
 created_at: "2026-11-29T10:41:26Z"
-updated_at: "2026-11-29T10:42:26.484Z"
+updated_at: "2026-11-30T23:07:27.609Z"
 author: pm-github
+comments[4]{created_at,author,text}:
+  "2026-11-30T21:59:33.120Z",codex-agent,"Reproduced at the process boundary before edits: a shim-only PATH exposed npm.cmd, and the original direct npm pack launch returned ENOENT before producing a receipt on Linux. Node documents that Windows CMD files require a shell. Plan: share the launch logic across the pack consumers, preserve their receipt modes, and exercise the real npm shim in a focused Windows CI job."
+  "2026-11-30T22:11:34.323Z",codex-agent,"All ten issue call sites use the shared launcher. Also migrated two pack calls that sent the destination through a Windows shell and two more evidence pack calls. The Windows branch runs a command containing only fixed arguments and takes the destination from npm config. POSIX keeps direct npm with argv. Dry-run, JSON, filename receipts and lifecycle flags are preserved. Follow-up #225 tracks the separate post-pack host launchers and Windows evidence output path guard."
+  "2026-11-30T22:43:06.130Z",codex-agent,"Disposable behavior reverts each produced one expected failure: direct Windows pack launch, interpolation of the destination in the Windows command, dropped POSIX destination, removed dry-run flag, direct Windows build launch, and removal of the native Windows CI job. The source worktree was untouched by the mutations."
+  "2026-11-30T23:07:18.611Z",codex-agent,"Local scoped results: 22 of 23 distinct cases passed, including 6 of 6 transfer cases with real Node and Bun consumers. Pack regression passed 3 of 3 on Node 22, Node 24 and the linked PM test. Workflow contract passed, and the restored pack plus workflow tests passed 4 of 4 after six independent negative probes. Packed process, live prefix, package import and meta receipt passed. LM passed with the existing outer harness scale set to 10 after two shorter watchdog timeouts. The live improver retry built and installed the archive and emitted ten-fit evidence, then exceeded its fixed five-minute outer timeout. The first wider named-file attempt was interrupted after 186 passed, 3 failed and 13 cancelled, including two engine recovery timeouts and a meta headroom lock assertion before packaging."
+files[3]{path,scope,note}:
+  .github/workflows/ci.yml,project,Native Windows npm shim job
+  scripts/npm-pack.ts,project,Shared npm pack and build launcher
+  test/npm-pack.test.ts,project,Windows command boundary and real pack receipt tests
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=1 test/npm-pack.test.ts,project,codex-agent,"2026-11-30T22:11:08.882Z",local_mutation,fix/windows-npm-pack-shim
+docs[1]{path,scope,note}:
+  docs/ci-tiers.md,project,Quick and deep CI gate scope
 github_close_reason: ""
 github_closed_at: ""
 github_created_at: "2026-11-29T10:41:26Z"

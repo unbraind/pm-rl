@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { assertMissingHostOption } from "./fixtures/extension-option-refusal.ts";
 import { execFileSync, spawnSync } from "node:child_process";
+import { npmPack } from "../scripts/npm-pack.ts";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -254,11 +255,7 @@ test("a referenced environment is refused at the write boundary by the command, 
   const { root, pmRoot, harness } = await workspace();
   // Exercise the shipped archive. The CLI refuses a source-directory install
   // once dependency trees make its bounded scan incomplete.
-  const packOutput = execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["pack", "--ignore-scripts", "--silent", "--pack-destination", root], {
-    cwd: process.cwd(),
-    encoding: "utf8",
-    shell: process.platform === "win32",
-  });
+  const packOutput = npmPack("silent", root, { cwd: process.cwd() });
   // npm 10 on Node 22 also prints the prepare script's output to stdout.
   const archive = packOutput.trim().split(/\r?\n/).at(-1);
   assert.ok(archive && /^pm-rl-.*\.tgz$/.test(archive), "npm pack did not return the pm-rl archive as its final line");

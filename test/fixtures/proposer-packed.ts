@@ -1,5 +1,6 @@
 /** Exercise one exact artifact through real npm/Bun global, runner and local host acquisitions. */
 import { execFileSync } from "node:child_process";
+import { npmPack } from "../../scripts/npm-pack.ts";
 import { mkdtempSync, mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -12,7 +13,7 @@ const root = process.argv[2] ?? mkdtempSync(join(tmpdir(), "proposer-packed-"));
 const childEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: root, NPM_CONFIG_USERCONFIG: "/dev/null", NPM_CONFIG_CACHE: join(root,"cache"), PM_TELEMETRY_SOURCE_CONTEXT: "test", PM_TELEMETRY_INLINE_FLUSH: "1", GIT_CEILING_DIRECTORIES: root };
 /** Execute a bounded subprocess with credential-free arguments and environment. */
 function run(argv: readonly string[], cwd: string, environment = childEnv): string { return execFileSync(argv[0],argv.slice(1),{cwd,env:environment,encoding:"utf8",timeout:180_000,stdio:["ignore","pipe","pipe"],maxBuffer:8*1024*1024}); }
-const packed = JSON.parse(run(["npm","pack","--ignore-scripts","--json","--pack-destination",root],process.cwd())) as { filename: string; files: { path: string }[] }[];
+const packed = JSON.parse(npmPack("json", root, { env: childEnv, timeout: 180_000, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 8 * 1024 * 1024 })) as { filename: string; files: { path: string }[] }[];
 const artifact = join(root,packed[0].filename); const digest = createHash("sha256").update(readFileSync(artifact)).digest("hex");
 for (const file of ["dist/proposer-program.js","dist/proposer-worker.js","dist/proposer-evolution.js","dist/json-identity.js","examples/proposer-program.json","docs/proposer-programs.md"]) if (!packed[0].files.some((row)=>row.path===file)) throw new Error(`artifact missing ${file}`);
 const npmPrefix = join(root,"npm-global"); run(["npm","install","--global","--prefix",npmPrefix,"--ignore-scripts",`@unbrained/pm-cli@${pin}`],root);

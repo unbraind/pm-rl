@@ -2,6 +2,7 @@ import { testTime } from "./support/depth.ts";
 /** Packed CLI acceptance for process selection, compact output, complete JSON and two-generation lineage. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { npmPack } from "../scripts/npm-pack.ts";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -13,7 +14,7 @@ test("packed CLI trains two external generations, resumes and reports compact/de
   const { root, pmRoot, approval, client } = await processWorkspace(); const cli = resolve("node_modules/@unbrained/pm-cli/dist/cli.js");
   const env = { ...process.env, PM_PATH: pmRoot, PM_AUTHOR: "process-test", NODE_V8_COVERAGE: undefined, PM_TELEMETRY_SOURCE_CONTEXT: "test", PM_TELEMETRY_INLINE_FLUSH: "1" };
   const { PM_PATH: _fixtureRoot, ...packEnv } = env;
-  const [{ filename }] = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--foreground-scripts=false", "--json", "--pack-destination", root], { encoding: "utf8", env: { ...packEnv, npm_config_ignore_scripts: "true" } })) as Array<{ filename: string }>;
+  const [{ filename }] = JSON.parse(npmPack("quiet-json", root, { env: { ...packEnv, npm_config_ignore_scripts: "true" } })) as Array<{ filename: string }>;
   execFileSync(process.execPath, [cli, "package", "install", join(root, filename), "--project", "--json"], { cwd: root, env, stdio: "pipe", timeout: testTime(60000) });
   const file = join(root, "programme.json"); writeFileSync(file, JSON.stringify(configuration));
   const start = performance.now();
