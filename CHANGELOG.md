@@ -1,8 +1,23 @@
 # Changelog
 
-## 2026.11.30 - 2026-11-30
+## Unreleased
 
-No changes.
+### Fixed
+
+- Make the packed LM CLI proof budget follow the test profile ([pm-rl-github-eecd7460423f-202](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-202.toon))
+
+## 2026.11.30 - 2026-12-02
+
+### Fixed
+
+- Handle the Windows npm pack shim in other acceptance and evidence scripts ([pm-rl-github-eecd7460423f-218](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-218.toon))
+- Follow-up to \#153: write limit for generated plan and look IDs, portable replay digest paths ([pm-rl-github-eecd7460423f-168](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-168.toon))
+- Follow-up to \#148: reject a transfer replay receipt with no evaluations ([pm-rl-github-eecd7460423f-167](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-167.toon))
+- Unmet spec criteria: leaderboard proof for incomplete tracker reads ([pm-rl-github-eecd7460423f-203](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-203.toon))
+
+### Closed
+
+- Closed: Daily gated issue sync is failing ([pm-rl-github-eecd7460423f-210](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-210.toon))
 
 ## 2026.11.28 - 2026-11-28
 
@@ -14,7 +29,9 @@ No changes.
 
 ## 2026.11.25 - 2026-11-25
 
-No changes.
+### Closed
+
+- Closed: Release timeout retains an approval warning after CI was successfully approved ([pm-rl-github-eecd7460423f-140](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-140.toon))
 
 ## 2026.11.19 - 2026-11-21
 

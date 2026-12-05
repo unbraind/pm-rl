@@ -1,13 +1,16 @@
 id: pm-rl-github-eecd7460423f-168
 title: "Follow-up to #153: write limit for generated plan and look IDs, portable replay digest paths"
-description: "GH issue #168: https://github.com/unbraind/pm-rl/issues/168 · author @unbraind · created 2026-11-12T05:40:51Z · updated 2026-11-12T05:40:51Z"
+description: "GH issue #168: https://github.com/unbraind/pm-rl/issues/168 · author @unbraind · state reason completed · created 2026-11-12T05:40:51Z · updated 2026-11-29T19:08:35Z"
 type: Issue
-status: open
+status: closed
 priority: 2
 tags[2]: "gh:unbraind/pm-rl#168","github_author:unbraind"
 created_at: "2026-11-12T05:40:51Z"
-updated_at: "2026-11-29T18:47:06.430Z"
+updated_at: "2026-12-05T09:05:54.351Z"
+closed_at: "2026-11-29T19:08:35Z"
+completed_at: "2026-11-29T19:08:35Z"
 author: pm-github
+release: v2026.11.30
 comments[8]{created_at,author,text}:
   "2026-11-29T15:50:53.152Z",codex-agent,"Reproduced on 7a12925: a real non-Git tracker approved and registered a 194-byte Plan whose first look was 201 bytes. The write-mode helper returned a 202-byte Plan ID. The same nested replay record hashed differently using POSIX and Win32 relative paths. Validate the final reserved IDs on new declarations, including project prefix and future results, while preserving stored reads and retries. Encode replay hierarchy with forward slashes."
   "2026-11-29T15:57:10.830Z",codex-agent,"Five single-change behavioral reverts in a disposable source copy each failed the intended assertion, and the restored function passed the same test (5 failures, 5 passing restorations). Removing final Plan validation accepted a 201-byte UTF-8 ID. Removing schedule validation accepted the oversized tenth look. Omitting prefix-expanded validation allowed creation. Validating an existing reviewed design as a new write broke its verified retry. Reverting separator normalization changed the Win32 nested, UTF-8, length-framed SHA-256. Focused suite: 8 passed, zero failures or skips."
@@ -29,14 +32,15 @@ tests[2]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,
   node --test --test-concurrency=1 --test-name-pattern=201-byte test/evaluation-compatibility.test.ts,project,180,codex-agent,"2026-11-29T17:21:27.050Z",local_mutation,fix/plan-look-id-limits-and-portable-digests
 docs[1]{path,scope}:
   docs/evaluation-lifecycle.md,project
-github_close_reason: ""
-github_closed_at: ""
+close_reason: "Closed on GitHub as completed on 2026-11-29T19:08:35Z; closing PR https://github.com/unbraind/pm-rl/pull/220 (\"Enforce generated evaluation ID limits and normalize replay digest paths\")"
+github_close_reason: "Closed on GitHub as completed on 2026-11-29T19:08:35Z; closing PR https://github.com/unbraind/pm-rl/pull/220 (\"Enforce generated evaluation ID limits and normalize replay digest paths\")"
+github_closed_at: "2026-11-29T19:08:35Z"
 github_created_at: "2026-11-12T05:40:51Z"
 github_link_only: false
 github_number: 168
-github_release: ""
-github_state: open
-github_state_reason: unspecified
-github_updated_at: "2026-11-12T05:40:51Z"
+github_release: v2026.11.30
+github_state: closed
+github_state_reason: completed
+github_updated_at: "2026-11-29T19:08:35Z"
 github_url: "https://github.com/unbraind/pm-rl/issues/168"
 body: "Follow-up to #153. CodeRabbit's review of 41d8d58 left two non-blocking findings:\n\n- [evaluation-plan.ts:198](https://github.com/unbraind/pm-rl/pull/153#discussion_r4546507762): Apply the 200-byte write limit to generated Plan and look IDs.\n- [test/fixtures/replay-order.ts:13](https://github.com/unbraind/pm-rl/pull/153#discussion_r4546507769): Normalize replay digest paths to forward slashes before hashing.\n\nEach fix needs a test that fails on revert."
