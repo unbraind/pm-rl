@@ -1,13 +1,16 @@
 id: pm-rl-github-eecd7460423f-218
 title: Handle the Windows npm pack shim in other acceptance and evidence scripts
-description: "GH issue #218: https://github.com/unbraind/pm-rl/issues/218 · author @unbraind · created 2026-11-29T10:41:26Z · updated 2026-11-29T10:41:26Z"
+description: "GH issue #218: https://github.com/unbraind/pm-rl/issues/218 · author @unbraind · state reason completed · created 2026-11-29T10:41:26Z · updated 2026-11-30T23:49:22Z"
 type: Issue
-status: open
+status: closed
 priority: 2
 tags[2]: "gh:unbraind/pm-rl#218","github_author:unbraind"
 created_at: "2026-11-29T10:41:26Z"
-updated_at: "2026-11-30T23:07:27.609Z"
+updated_at: "2026-12-05T09:05:55.332Z"
+closed_at: "2026-11-30T23:49:22Z"
+completed_at: "2026-11-30T23:49:22Z"
 author: pm-github
+release: v2026.11.30
 comments[4]{created_at,author,text}:
   "2026-11-30T21:59:33.120Z",codex-agent,"Reproduced at the process boundary before edits: a shim-only PATH exposed npm.cmd, and the original direct npm pack launch returned ENOENT before producing a receipt on Linux. Node documents that Windows CMD files require a shell. Plan: share the launch logic across the pack consumers, preserve their receipt modes, and exercise the real npm shim in a focused Windows CI job."
   "2026-11-30T22:11:34.323Z",codex-agent,"All ten issue call sites use the shared launcher. Also migrated two pack calls that sent the destination through a Windows shell and two more evidence pack calls. The Windows branch runs a command containing only fixed arguments and takes the destination from npm config. POSIX keeps direct npm with argv. Dry-run, JSON, filename receipts and lifecycle flags are preserved. Follow-up #225 tracks the separate post-pack host launchers and Windows evidence output path guard."
@@ -21,14 +24,15 @@ tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   node --test --test-concurrency=1 test/npm-pack.test.ts,project,codex-agent,"2026-11-30T22:11:08.882Z",local_mutation,fix/windows-npm-pack-shim
 docs[1]{path,scope,note}:
   docs/ci-tiers.md,project,Quick and deep CI gate scope
-github_close_reason: ""
-github_closed_at: ""
+close_reason: "Closed on GitHub as completed on 2026-11-30T23:49:22Z; closing PR https://github.com/unbraind/pm-rl/pull/226 (\"Handle Windows npm packing in acceptance and evidence scripts\")"
+github_close_reason: "Closed on GitHub as completed on 2026-11-30T23:49:22Z; closing PR https://github.com/unbraind/pm-rl/pull/226 (\"Handle Windows npm packing in acceptance and evidence scripts\")"
+github_closed_at: "2026-11-30T23:49:22Z"
 github_created_at: "2026-11-29T10:41:26Z"
 github_link_only: false
 github_number: 218
-github_release: ""
-github_state: open
-github_state_reason: unspecified
-github_updated_at: "2026-11-29T10:41:26Z"
+github_release: v2026.11.30
+github_state: closed
+github_state_reason: completed
+github_updated_at: "2026-11-30T23:49:22Z"
 github_url: "https://github.com/unbraind/pm-rl/issues/218"
 body: "While checking the packed leaderboard proof in #217, I found several independent acceptance suites and evidence scripts that invoke `execFileSync(\"npm\", [\"pack\", …])` directly. On Windows installations where npm is provided by the standard command shim, Node documents that a direct executable launch cannot run a CMD file. The test can fail before its package is exercised. The source inspection is verified. Native Windows execution is still needed. [Node child-process documentation](https://nodejs.org/api/child_process.html#spawning-bat-and-cmd-files-on-windows)\n\nAffected direct calls include:\n\n- `test/lm-cli.test.ts`, `test/meta.test.ts`, and `test/process-cli.test.ts`\n- `test/transfer-refusal.test.ts`, `test/transfer-review-capacity.test.ts`, and `test/transfer-review-round6.test.ts`\n- `test/fixtures/transfer-cli.ts`, `test/refresh-public-evidence.ts`, `scripts/live-improver.ts`, and `scripts/live-meta.ts`\n\nCheck the supported platforms for each consumer. For the Windows-supported consumers, verify that the normal npm shim packs the expected archive when the destination contains spaces, and that POSIX consumers continue to read the same pack receipt. Keep paths out of shell command text. PR #217 covers only the new leaderboard regression."

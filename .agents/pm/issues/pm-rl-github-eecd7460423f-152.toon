@@ -6,11 +6,13 @@ status: closed
 priority: 2
 tags[2]: "gh:unbraind/pm-rl#152","github_author:unbraind"
 created_at: "2026-11-06T16:45:18Z"
-updated_at: "2026-11-18T08:33:38.992Z"
+updated_at: "2026-12-05T09:05:56.260Z"
 closed_at: "2026-11-07T23:18:34Z"
 completed_at: "2026-11-07T23:18:34Z"
 author: pm-github
 release: v2026.11.14
+dependencies[1]{id,kind,created_at,author,source_kind,author_source}:
+  pm-rl-0x9x,related,"2026-12-05T09:05:56.231Z",pm-github,"cli:update:dep",detected
 close_reason: "Closed on GitHub as completed on 2026-11-07T23:18:34Z; closing PR https://github.com/unbraind/pm-rl/pull/158 (\"test: bound checkpoint promotion waits under CI load\")"
 github_close_reason: "Closed on GitHub as completed on 2026-11-07T23:18:34Z; closing PR https://github.com/unbraind/pm-rl/pull/158 (\"test: bound checkpoint promotion waits under CI load\")"
 github_closed_at: "2026-11-07T23:18:34Z"

@@ -6,11 +6,13 @@ status: closed
 priority: 2
 tags[2]: "gh:unbraind/pm-rl#149","github_author:unbraind"
 created_at: "2026-11-06T05:36:00Z"
-updated_at: "2026-11-18T08:33:39.051Z"
+updated_at: "2026-12-05T09:05:56.101Z"
 closed_at: "2026-11-12T05:39:42Z"
 completed_at: "2026-11-12T05:39:42Z"
 author: pm-github
 release: v2026.11.14
+dependencies[1]{id,kind,created_at,author,source_kind,author_source}:
+  pm-rl-rsipower,related,"2026-12-05T09:05:55.790Z",pm-github,"cli:update:dep",detected
 close_reason: "Closed on GitHub as completed on 2026-11-12T05:39:42Z; closing PR https://github.com/unbraind/pm-rl/pull/148 (\"Gate proposer evolution on power-qualified tracker transfer evaluation\")"
 github_close_reason: "Closed on GitHub as completed on 2026-11-12T05:39:42Z; closing PR https://github.com/unbraind/pm-rl/pull/148 (\"Gate proposer evolution on power-qualified tracker transfer evaluation\")"
 github_closed_at: "2026-11-12T05:39:42Z"

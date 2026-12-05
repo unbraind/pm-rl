@@ -1,0 +1,23 @@
+id: pm-rl-github-eecd7460423f-225
+title: Port packed evidence host launchers and output path checks to Windows
+description: "GH issue #225: https://github.com/unbraind/pm-rl/issues/225 · author @unbraind · created 2026-11-30T22:06:14Z · updated 2026-11-30T22:06:14Z"
+type: Issue
+status: open
+priority: 2
+tags[2]: "gh:unbraind/pm-rl#225","github_author:unbraind"
+created_at: "2026-11-30T22:06:14Z"
+updated_at: "2026-12-05T09:05:56.407Z"
+author: pm-github
+dependencies[1]{id,kind,created_at,author,source_kind,author_source}:
+  pm-rl-muhi,related,"2026-12-05T09:05:56.378Z",pm-github,"cli:update:dep",detected
+github_close_reason: ""
+github_closed_at: ""
+github_created_at: "2026-11-30T22:06:14Z"
+github_link_only: false
+github_number: 225
+github_release: ""
+github_state: open
+github_state_reason: unspecified
+github_updated_at: "2026-11-30T22:06:14Z"
+github_url: "https://github.com/unbraind/pm-rl/issues/225"
+body: "# Windows portability beyond packing\n\nRelated to #218. The npm pack invocation can use the native shim independently of the rest of the evidence pipeline. These separate launch and path assumptions still need native Windows coverage.\n\n- `test/fixtures/proposer-packed.ts` uses direct npm install and npx launches and assumes the Unix global `bin/pm` and local `node_modules/.bin/pm` entry points. `test/training-influence.packed.ts` uses `sh` to discover npm and also assumes Unix host entry points.\n- The packed test in `test/index.test.ts` directly launches `node_modules/.bin/pm` after packing. Exercise the pinned host through an entry point that also works with Windows npm bin shims.\n- `test/refresh-public-evidence.ts` checks an outside output directory using a literal `../` prefix. Windows returns a backslash after `..` for nested sibling paths on the same drive. The guard can reject a valid external output directory before either pack runs.\n\nThese are source-confirmed platform assumptions. Add focused native Windows tests for the affected post-pack host acquisition and output-path guard. Keep the existing npm and Bun consumer assertions and the evidence publication boundary."
