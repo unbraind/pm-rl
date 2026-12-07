@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path, { join } from "node:path";
+import { syncBuiltinESMExports } from "node:module";
 import { test } from "node:test";
 import { commitTrackerDigest, selectReplayItems, trackerDigest, verifySourceCommit } from "./fixtures/replay-order.ts";
 
@@ -24,6 +25,26 @@ test("public replay preserves code-point traversal and the 64-member cutoff", ()
     assert.deepEqual(selectReplayItems(items).map(item => item.id), [...snapshot.slice(0, 63).map(item => item.id), "Z"]);
     assert.deepEqual(items, snapshot);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("nested replay records have the same framed digest under Win32 and POSIX path semantics", () => {
+  const root = mkdtempSync(join(tmpdir(), "rl-replay-paths-"));
+  const native = { relative: path.relative, sep: path.sep };
+  try {
+    const name = "études/looks/一.toon", body = Buffer.from([0, 255, 1]);
+    mkdirSync(join(root, "études", "looks"), { recursive: true });
+    writeFileSync(join(root, name), body);
+    const expected = createHash("sha256").update(`${Buffer.byteLength(name)}:${name}${body.length}:`).update(body).digest("hex");
+    assert.equal(trackerDigest(root), expected);
+    // Exercise Windows relative paths even when the test runner has a POSIX filesystem.
+    Object.assign(path, { relative: path.win32.relative, sep: path.win32.sep });
+    syncBuiltinESMExports();
+    assert.equal(trackerDigest(root), expected, "Win32 relative paths");
+  } finally {
+    Object.assign(path, native);
+    syncBuiltinESMExports();
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("the tracker digest separates file names from file contents", () => {

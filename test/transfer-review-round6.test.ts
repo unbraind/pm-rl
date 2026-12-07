@@ -2,7 +2,9 @@ import { testTime } from "./support/depth.ts";
 /** Executable examples, path aliases and fresh replay destinations remain safe in real trackers. */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { npmPack } from "../scripts/npm-pack.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { devNull } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { checkTransferBoundaries } from "./fixtures/transfer-boundary-consumer.ts";
@@ -74,10 +76,10 @@ test("diagnostic replay rejects every occupied scratch project before copying or
 test("packed npm and Bun preserve runnable examples and all private path refusals", { timeout: testTime(300_000) }, async (t) => {
   await withTransferScratch("transfer-boundary-pack-", async (scratch) => {
     const root = resolve(import.meta.dirname, "..");
-    const environment = { PATH: process.env.PATH, HOME: scratch, NPM_CONFIG_USERCONFIG: "/dev/null", npm_config_userconfig: "/dev/null", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-    const packed = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", scratch], { cwd: root, env: environment, encoding: "utf8", timeout: testTime(60_000) })) as { filename: string }[];
+    const environment = { PATH: process.env.PATH, HOME: scratch, NPM_CONFIG_USERCONFIG: devNull, npm_config_userconfig: devNull, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1", PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1" };
+    const packed = JSON.parse(npmPack("json", scratch, { cwd: root, env: environment, timeout: testTime(60_000) })) as { filename: string }[];
     execFileSync("tar", ["-xf", join(scratch, packed[0].filename), "-C", scratch]);
-    symlinkSync(join(root, "node_modules"), join(scratch, "node_modules"), "dir");
+    symlinkSync(join(root, "node_modules"), join(scratch, "node_modules"), process.platform === "win32" ? "junction" : "dir");
     for (const file of ["transfer-boundary-consumer", "transfer-corpus"]) {
       let source = readFileSync(join(import.meta.dirname, `fixtures/${file}.ts`), "utf8").replaceAll(/"\.\.\/\.\.\/([^"/]+)\.ts"/g, '"./package/dist/$1.js"');
       if (file === "transfer-boundary-consumer") source += '\nconsole.log(JSON.stringify(await checkTransferBoundaries(process.cwd(), process.argv[2])));\n';

@@ -6,8 +6,20 @@ status: open
 priority: 2
 tags[2]: "gh:unbraind/pm-rl#167","github_author:unbraind"
 created_at: "2026-11-12T04:05:32Z"
-updated_at: "2026-11-16T07:59:53.489Z"
+updated_at: "2026-11-29T14:42:23.615Z"
 author: pm-github
+comments[4]{created_at,author,text}:
+  "2026-11-29T14:22:17.714Z",codex-agent,"Reproduced on bf054f6. A correctly rehashed historical receipt with evaluations=[] passed the file reader. Direct restore on a real non-Git tracker returned [] and increased its item count from 1 to 7. Add one typed refusal before source reconstruction and native writes; retain one- and two-evaluation receipts."
+  "2026-11-29T14:25:08.054Z",codex-agent,"Revert proof in disposable copies: removing only the reader guard made the sealed empty file pass. Removing only the rebuild guard reached the missing fleet path. Removing only the native restore guard returned success. Each selected regression failed once. Changing the lower bound to two refused the valid single-evaluation fixture and failed the compact-restore test. The original implementation failed both new refusal assertions. Restored receipt suite passed 5/5, including the historical two-evaluation receipt."
+  "2026-11-29T14:27:02.177Z",codex-agent,"Direct and pinned snapshot receipt suites passed 5/5. Node and Bun each exited 1 for the sealed empty receipt with zero stdout and no scratch, and read the historical two-row receipt. Published JSON and TOON replay require an individual evaluation digest; only the checkout diagnostic helper reads this receipt format. No matching external component found."
+  "2026-11-29T14:42:19.869Z",codex-agent,"Local gates: 79/79 tests passed across nine affected transfer and identity files, with zero skipped or canceled. Packed npm/Node and Bun both passed native replay and JSON/TOON command checks. Typecheck, build, test build, lint, and the proposed-diff privacy gate passed. The shared object store contains one unapproved identity outside branch ancestry; the isolated branch clone approved five identities. PR CI runs coverage and quick release checks. Full npm/Bun release gates belong to the deep workflow."
+files[2]{path,scope}:
+  test/fixtures/transfer-replay.ts,project
+  test/transfer-receipt.test.ts,project
+tests[1]{command,scope,timeout_seconds,pm_context_mode,workspace_context_mode,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=2 test/transfer-receipt.test.ts,project,240,none,snapshot,codex-agent,"2026-11-29T14:24:33.124Z",local_mutation,fix/reject-transfer-replay-without-evaluations
+docs[1]{path,scope}:
+  docs/proposer-transfer.md,project
 github_close_reason: ""
 github_closed_at: ""
 github_created_at: "2026-11-12T04:05:32Z"

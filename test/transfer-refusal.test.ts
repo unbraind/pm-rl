@@ -2,7 +2,9 @@ import { testTime } from "./support/depth.ts";
 /** Refusal ownership is invariant across adversarial SDK inputs, sealed replay, CLI formats and packed runtimes. */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { npmPack } from "../scripts/npm-pack.ts";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { devNull } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { createPmCliExpectedError, isPmCliExpectedError } from "@unbrained/pm-cli/sdk/runtime";
@@ -63,10 +65,42 @@ test("evolution transfer corrections survive SDK and both CLI commands and outpu
     const value = { ...config, transfer }; writeFileSync(file, JSON.stringify(value));
     assert.throws(() => parseProposerEvolutionConfig(value), (error) => { assert.ok(error instanceof ProposerRefusal); assert.match(error.message, /transfer_design.*Correct.*effect.*alpha.*looks/); assert.match(error.remedy, /transfer_design.*Correct/); return true; });
     await assert.rejects(runProposerEvolution(w.client, w.coordinates, { id: "refused", approval: w.approval, dataset: "unopened", config: value as typeof config }), ProposerRefusal);
-    for (const json of [false, true]) for (const command of ["rl proposer validate", "rl proposer run"]) await assert.rejects(harness.runCommand({ command, pmRoot: w.pmRoot, args: command.endsWith("run") ? ["refused"] : [], options: { file, dataset: "unopened", approval: w.approval }, global: { json } }), (error) => { assert.ok(isPmCliExpectedError(error)); assert.equal(error.context.code, "proposer_invalid"); assert.match(error.message, /transfer_design.*Correct/); assert.doesNotMatch(error.message, /Restore|PAYLOAD_SENTINEL/); return true; });
+    for (const json of [false, true]) {
+      const global = { json };
+      for (const request of [
+        { command: "rl proposer validate", options: { file } },
+        { command: "rl proposer run", args: ["refused"], options: { file, dataset: "unopened", approval: w.approval } },
+      ]) {
+        await assert.rejects(harness.runCommand({ ...request, pmRoot: w.pmRoot, global }), (error) => {
+          assert.ok(isPmCliExpectedError(error));
+          assert.equal(error.context.code, "proposer_invalid");
+          assert.match(error.message, /transfer_design.*Correct/);
+          assert.doesNotMatch(error.message, /Restore|PAYLOAD_SENTINEL/);
+          return true;
+        });
+      }
+    }
   }
   assert.deepEqual((await w.client.listAllComplete({ includeBody: true })).items, before);
   assert.deepEqual(parseProposerEvolutionConfig(config), config);
+});
+
+test("the host refuses run-only options on proposer validate before opening the file", async () => {
+  const w = await processWorkspace();
+  const harness = await createExtensionTestHarness(extension, { name: "pm-rl", capabilities: ["commands", "hooks", "schema"] });
+  const before = (await w.client.listAllComplete({ includeBody: true })).items;
+  const file = join(w.root, "unopened.json");
+  for (const flag of ["dataset", "approval"]) {
+    await assert.rejects(harness.runCommand({
+      command: "rl proposer validate", pmRoot: w.pmRoot, options: { file, [flag]: "unopened" },
+    }), (error) => {
+      assert.ok(isPmCliExpectedError(error));
+      assert.equal(error.context.code, "unknown_option");
+      assert.equal(error.context.flag, `--${flag}`);
+      return true;
+    });
+  }
+  assert.deepEqual((await w.client.listAllComplete({ includeBody: true })).items, before);
 });
 
 test("native transfer declarations corpus and scores retain restoration advice in every receipt version", async () => {
@@ -103,9 +137,9 @@ test("native transfer classification preserves foreign typed refusals and real f
 
 test("packed npm and Bun consumers preserve transfer correction codes in SDK JSON and TOON", { timeout: testTime(180_000) }, async (t) => {
   await withTransferScratch("transfer-refusal-pack-", async (scratch) => {
-    const root = resolve(import.meta.dirname, ".."); const environment = { PATH: process.env.PATH, HOME: scratch, NPM_CONFIG_USERCONFIG: "/dev/null", npm_config_userconfig: "/dev/null", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-    const packed = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", scratch], { cwd: root, env: environment, encoding: "utf8", timeout: testTime(60_000) })) as { filename: string }[];
-    execFileSync("tar", ["-xf", join(scratch, packed[0].filename), "-C", scratch]); symlinkSync(join(root, "node_modules"), join(scratch, "node_modules"), "dir");
+    const root = resolve(import.meta.dirname, ".."); const environment = { PATH: process.env.PATH, HOME: scratch, NPM_CONFIG_USERCONFIG: devNull, npm_config_userconfig: devNull, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1", PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1" };
+    const packed = JSON.parse(npmPack("json", scratch, { cwd: root, env: environment, timeout: testTime(60_000) })) as { filename: string }[];
+    execFileSync("tar", ["-xf", join(scratch, packed[0].filename), "-C", scratch]); symlinkSync(join(root, "node_modules"), join(scratch, "node_modules"), process.platform === "win32" ? "junction" : "dir");
     const consumer = readFileSync(join(import.meta.dirname, "fixtures/transfer-refusal-consumer.ts"), "utf8").replace('"../../index.ts"', '"./package/dist/index.js"') + "\nawait runTransferRefusalConsumer();\n";
     writeFileSync(join(scratch, "consumer.ts"), consumer);
     const cli = join(root, "node_modules/@unbrained/pm-cli/dist/cli.js");

@@ -56,6 +56,15 @@ test("published schema oracle: 500 generated cases retain every legacy label dom
   }
 });
 
+test("a released 201-byte Plan retries with its original comparison and creation time", async () => {
+  const { client } = legacyTracker();
+  const plan = await readEvaluationPlan(client, fixture.coordinates.long_candidate);
+  assert.ok(plan);
+  assert.equal(Buffer.byteLength(plan.id), 201);
+  assert.equal(plan.comparison, fixture.coordinates.long_comparison);
+  assert.deepEqual(await registerEvaluationPlan(client, plan.plan), plan);
+});
+
 test("released native fixtures read evaluate retry export and promote unchanged through SDK and CLI", async () => {
   const harness = await createExtensionTestHarness(extension, { name: "pm-rl", capabilities: ["commands", "hooks", "schema"] });
   for (const surface of ["sdk", "json", "toon"] as const) {

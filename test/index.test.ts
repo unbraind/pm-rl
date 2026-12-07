@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { assertMissingHostOption } from "./fixtures/extension-option-refusal.ts";
 import { execFileSync, spawnSync } from "node:child_process";
+import { npmPack } from "../scripts/npm-pack.ts";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,7 +16,7 @@ import {
   type CommandHandlerContext,
   type ExtensionMutationGuardSdk,
 } from "@unbrained/pm-cli/sdk/authoring";
-import { init, runUpdate, runWithActiveExtensions } from "@unbrained/pm-cli/sdk/runtime";
+import { EXIT_CODE, init, isPmCliExpectedError, runUpdate, runWithActiveExtensions } from "@unbrained/pm-cli/sdk/runtime";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 
 import extension, {
@@ -254,11 +255,7 @@ test("a referenced environment is refused at the write boundary by the command, 
   const { root, pmRoot, harness } = await workspace();
   // Exercise the shipped archive. The CLI refuses a source-directory install
   // once dependency trees make its bounded scan incomplete.
-  const packOutput = execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["pack", "--ignore-scripts", "--silent", "--pack-destination", root], {
-    cwd: process.cwd(),
-    encoding: "utf8",
-    shell: process.platform === "win32",
-  });
+  const packOutput = npmPack("silent", root, { cwd: process.cwd() });
   // npm 10 on Node 22 also prints the prepare script's output to stdout.
   const archive = packOutput.trim().split(/\r?\n/).at(-1);
   assert.ok(archive && /^pm-rl-.*\.tgz$/.test(archive), "npm pack did not return the pm-rl archive as its final line");
@@ -351,6 +348,8 @@ function mutationContext(
     before,
     after: null,
     changed_fields: changedFields,
+    actor: { author: "pm-rl-test", author_source: "asserted", principal: "pm-rl-test" },
+    dry_run: false,
     sdk,
   };
 }
@@ -648,6 +647,22 @@ test("a run can use an empty configuration while malformed or missing inputs fai
     harness.runCommand({ command: "rl run start", pmRoot, args: ["missing-config"], options: { environment: environment.id, algorithm: "DQN", configFile: join(root, "absent.json") } }),
     /could not be read/,
   );
+
+  const malformedMetrics = join(root, "malformed.ndjson");
+  writeFileSync(malformedMetrics, '{"step":0,"metric":"reward","value":1}\nnot-json\n');
+  const historyPath = join(pmRoot, "history", `${started.id}.jsonl`);
+  const historyBefore = readFileSync(historyPath);
+  await assert.rejects(
+    harness.runCommand({ command: "rl run log", pmRoot, args: [started.id!], options: { file: malformedMetrics } }),
+    (error) => {
+      assert.ok(isPmCliExpectedError(error));
+      assert.equal(error.context.code, "malformed_line");
+      assert.equal(error.exitCode, EXIT_CODE.USAGE);
+      assert.match(error.message, /^Line 2 is not valid JSON/);
+      return true;
+    },
+  );
+  assert.deepEqual(readFileSync(historyPath), historyBefore);
 
   const emptyMetrics = join(root, "empty.ndjson");
   writeFileSync(emptyMetrics, "\n");

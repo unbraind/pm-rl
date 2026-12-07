@@ -22,6 +22,10 @@ retain their original identity and historical reservation and promotion checks.
 | Reserve resource limits once and recover interrupted work | `process.ts` (`reserveProcessJob`), `index.ts` (`durableLoopStep`) | `test/process-loop.test.ts` exercises contention, SIGKILL and cancellation |
 | Evaluate held-out outcomes and decide promotion | `loop.ts` (`loopPromotionScores`), `promotion.ts` (`decidePromotion`), `index.ts` (transactional promotion) | `test/promotion.test.ts`, `test/process-loop.test.ts` cover statistical, gap and budget refusals |
 
+When comparing recorded checkpoints with `pm rl leaderboard`, a rank requires a
+complete tracker inventory. An unreadable item causes the command to exit 1
+with no rows, even when a valid held-out EvalResult is still readable.
+
 Three independent bounded runs used the public `unbraind/pm-ops` tracker at
 `eba7d5262fd75e67afce0caad29dae7dc7dfbaeb` and `examples/loop-corpus.json`.
 Each stopped after its first collection, refused a second Decision with zero

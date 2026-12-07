@@ -2,6 +2,7 @@ import { testTime } from "./support/depth.ts";
 /** Packed real-CLI acceptance: recursive learning, artifacts, refusals and CPU budget. */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { npmPack } from "../scripts/npm-pack.ts";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,8 +12,9 @@ import { PmClient } from "@unbrained/pm-cli/sdk/core";
 import { init } from "@unbrained/pm-cli/sdk/runtime";
 import { readCompleteLoopItem, type RlLoopReport } from "../index.ts";
 import { parseGenerationSpec } from "../lineage.ts";
+import { runTimedProof } from "./support/proof-budget.ts";
 
-test("packed pm CLI performs three real LM generations and records contamination refusal under 20 seconds", async () => {
+test("packed pm CLI performs three real LM generations and records contamination refusal", async () => {
   const root = mkdtempSync(join(tmpdir(), "pm-rl-lm-cli-"));
   try {
     const tracker = await init("rl", { defaults: true, agentGuidance: "skip", author: "rl-acceptance" }, { cwd: root, pmRoot: join(root, ".agents/pm") });
@@ -24,14 +26,14 @@ test("packed pm CLI performs three real LM generations and records contamination
     // runs `pm merge install`, which must not see the fixture's PM_PATH, and its
     // output must stay out of the --json receipt (--foreground-scripts=false).
     const { PM_PATH: _fixtureTracker, ...packEnv } = env;
-    const pack = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--foreground-scripts=false", "--json", "--pack-destination", root], { encoding: "utf8", env: { ...packEnv, npm_config_ignore_scripts: "true" } })) as Array<{ filename: string }>;
+    const pack = JSON.parse(npmPack("quiet-json", root, { env: { ...packEnv, npm_config_ignore_scripts: "true" } })) as Array<{ filename: string }>;
     const archive = join(root, pack[0]!.filename);
     execFileSync(process.execPath, [cli, "package", "install", archive, "--project", "--json"], { cwd: root, env, stdio: "pipe", timeout: testTime(60_000) });
     const config = JSON.parse(readFileSync(new URL("../examples/loop-lm.json", import.meta.url), "utf8")) as Record<string, unknown>;
     const file = join(root, "cfg.json");
     writeFileSync(file, JSON.stringify(config));
     const started = performance.now();
-    const output = JSON.parse(execFileSync(process.execPath, [cli, "rl", "loop", "run", "proof", "--file", file, "--approval", String(approval.item.id), "--json"], { cwd: root, env, encoding: "utf8", timeout: testTime(25_000) })) as { details: RlLoopReport };
+    const output = JSON.parse(runTimedProof([cli, "rl", "loop", "run", "proof", "--file", file, "--approval", String(approval.item.id), "--json"], 25_000, { cwd: root, env })) as { details: RlLoopReport };
     const elapsed = performance.now() - started;
     const report = output.details;
     // CLI throughput is diagnostic; receipt, lineage and operation counts prove completion.
@@ -75,7 +77,8 @@ test("packed pm CLI performs three real LM generations and records contamination
     const refused = spawnSync(process.execPath, [cli, "rl", "loop", "run", "dirty", "--file", file, "--approval", String(approval.item.id), "--json"], { cwd: root, env, encoding: "utf8" });
     assert.notEqual(refused.status, 0);
     assert.match(refused.stderr + refused.stdout, /lm_dataset_overlap/);
-    assert.ok(JSON.stringify(await client.comments(String(approval.item.id))).includes("lm_dataset_overlap"));
+    const { comments } = await client.comments(String(approval.item.id));
+    assert.ok(comments.some(({ text }) => text.startsWith("Loop dirty programme refused (lm_dataset_overlap):")));
     console.log(JSON.stringify({ measured_cli_ms: elapsed, total_parameters: rows[0]!.total_parameters, generations: rows }));
   } finally {
     rmSync(root, { recursive: true, force: true });
