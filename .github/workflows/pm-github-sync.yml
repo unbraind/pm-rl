@@ -9,11 +9,11 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  issues: read
+  issues: write # the failure alert job opens, updates and closes its tracking issue
   actions: write
 jobs:
   gated-sync:
     if: github.repository == 'unbraind/pm-rl'
-    uses: unbraind/pm-github/.github/workflows/pm-github-sync.yml@a3a2e7ccbee2bbd23933d10be578422b967a519c # pm-github 2026.11.15
+    uses: unbraind/pm-github/.github/workflows/pm-github-sync.yml@e2935041a74e4b31938504a0e57d207aa1a427bb # pm-github 2026.11.28
     with:
       post-import-script: "changelog:automation"

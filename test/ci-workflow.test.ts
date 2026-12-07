@@ -10,6 +10,7 @@ import { parseDocument } from "yaml";
 /** Relevant job and step fields in the quick workflow. */
 interface Job {
   name?: string;
+  "runs-on"?: string;
   needs?: string | string[];
   if?: string;
   "timeout-minutes": number;
@@ -36,6 +37,14 @@ test("quick CI shards coverage with exact replay and unchanged required names", 
   assert.equal(jobs["test-22"].needs, "quick-shard");
   assert.equal(jobs["test-22"].if, "always()");
   for (const job of Object.values(jobs)) assert.ok(job["timeout-minutes"] <= 22);
+});
+
+test("npm pack shim regression runs on a native Windows runner", () => {
+  const job = jobs["windows-npm-pack"];
+  assert.ok(job, "missing Windows npm pack job");
+  assert.equal(job["runs-on"], "windows-latest");
+  assert.ok(job.steps.some(step => step.uses?.startsWith("actions/setup-node@") && step.with?.["node-version"] === 22));
+  assert.ok(job.steps.some(step => step.run === "node --test --test-concurrency=1 test/npm-pack.test.ts"));
 });
 
 /** The engines-floor launcher's dry-run output for a single matrix leg. */

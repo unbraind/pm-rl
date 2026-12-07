@@ -13,6 +13,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  windows-npm-pack:
+    name: Windows npm pack shim
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Pack through the native npm.cmd shim
+        run: node --test --test-concurrency=1 test/npm-pack.test.ts
+
   # Node 22 is the engines floor. The required `test (22)` check aggregates
   # three quick shards balanced using measured file durations.
   quick-shard:

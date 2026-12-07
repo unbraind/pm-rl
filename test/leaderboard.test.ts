@@ -1,15 +1,18 @@
 /** Benchmark, evaluation-provenance, and fail-closed leaderboard acceptance tests. */
 
 import assert from "node:assert/strict";
+import { execFileSync, execSync, spawnSync } from "node:child_process";
 import { assertMissingHostOption } from "./fixtures/extension-option-refusal.ts";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { devNull, tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 
+import { decode } from "@toon-format/toon";
 import { PmClient } from "@unbrained/pm-cli/sdk/core";
 import { EXIT_CODE, init, isPmCliExpectedError } from "@unbrained/pm-cli/sdk/runtime";
 import { createExtensionTestHarness, type ExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
+import { testTime } from "./support/depth.ts";
 
 import extension, {
   hashJson,
@@ -55,7 +58,7 @@ function fencedJson(body: unknown): string {
 async function workspace(): Promise<{ root: string; pmRoot: string; client: PmClient; harness: ExtensionTestHarness }> {
   const root = mkdtempSync(join(tmpdir(), "pm-rl-leaderboard-"));
   roots.push(root);
-  const initialized = await init("rl", { defaults: true, author: "pm-rl-test", agentGuidance: "skip" }, { cwd: root });
+  const initialized = await init("rl", { defaults: true, author: "pm-rl-test", agentGuidance: "skip" }, { cwd: root, pmRoot: join(root, ".agents/pm") });
   const client = new PmClient({ pmRoot: initialized.path, author: "pm-rl-test" });
   for (const itemType of RL_ITEM_TYPES) {
     await client.schemaAddType(itemType.name, {
@@ -248,6 +251,63 @@ test("real commands register immutable benchmarks and evaluations and rank one c
   assert.equal(json.details?.format, "json");
   assert.equal((json.details?.rows as Array<{ eval_id: string }>)[1]?.eval_id, lower.id);
   assert.equal((json.details?.rows as Array<{ eval_id: string }>)[2]?.eval_id, lowerString.id);
+});
+
+test("packed leaderboard refuses an incomplete tracker read without emitting a partial ranking", async (t) => {
+  const { root, pmRoot, client, benchmarkId, evalId } = await comparableFixture();
+  const unrelated = await client.create({ type: "Task", title: "Unrelated inventory record" });
+  const file = join(pmRoot, "tasks", `${unrelated.item.id}.toon`);
+  const original = readFileSync(file);
+  const env = { PATH: process.env.PATH, NODE_OPTIONS: process.env.NODE_OPTIONS, HOME: root, NPM_CONFIG_USERCONFIG: devNull, PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1" };
+  const invocation = { cwd: root, env, encoding: "utf8" as const, timeout: testTime(60_000) };
+  const repo = resolve(import.meta.dirname, "..");
+  // The shell resolves npm.cmd on Windows. Keep the fixture path out of shell syntax.
+  const packed = execSync("npm pack --json --ignore-scripts --foreground-scripts=false", {
+    ...invocation, cwd: repo, env: { ...env, npm_config_pack_destination: root },
+  });
+  const [archive] = JSON.parse(packed) as [{ filename: string }];
+  const cli = [join(repo, "node_modules/@unbrained/pm-cli/dist/cli.js"), "--pm-path", pmRoot];
+  execFileSync(process.execPath, [...cli, "package", "install", join(root, archive.filename), "--project", "--json"], invocation);
+
+  for (const runtime of ["node", "bun"]) {
+    const executable = runtime === "node" ? process.execPath : runtime;
+    for (const format of ["json", "toon"]) {
+      await t.test(`${runtime} ${format}`, async (check) => {
+        const args = [...cli, "rl", "leaderboard", benchmarkId, ...(format === "json" ? ["--json"] : [])];
+        const healthy = spawnSync(executable, args, invocation);
+        if (runtime === "bun" && (healthy.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
+          return check.skip("Bun is unavailable on this runner");
+        }
+        assert.ifError(healthy.error);
+        assert.equal(healthy.status, 0, healthy.stderr);
+        const report = (format === "json" ? JSON.parse(healthy.stdout) : decode(healthy.stdout)) as { details: { rows: { rank: number; eval_id: string }[] } };
+        assert.deepEqual(report.details.rows.map(row => [row.rank, row.eval_id]), [[1, evalId]]);
+
+        try {
+          writeFileSync(file, "broken: [invalid\n");
+          const partial = await client.list({ full: true, includeBody: true, noTruncate: true });
+          assert.equal(partial.completeness.status, "partial");
+          assert.equal(partial.completeness.unreadable_item_count, 1);
+          assert.ok(partial.items.some(item => item.id === evalId));
+          const refused = spawnSync(executable, args, invocation);
+          assert.ifError(refused.error);
+          assert.equal(refused.status, EXIT_CODE.GENERIC_FAILURE, refused.stdout + refused.stderr);
+          assert.equal(refused.stdout, "");
+          if (format === "json") {
+            const error = JSON.parse(refused.stderr) as { code: string; exit_code: number };
+            assert.equal(error.code, "list_source_incomplete");
+            assert.equal(error.exit_code, refused.status);
+          } else {
+            assert.match(refused.stderr, /List source is incomplete/i);
+          }
+          assert.ok(!refused.stderr.includes(evalId));
+          assert.doesNotMatch(refused.stderr, /(?:rows|complete_list)"?\s*(?::|\[)|rank \| score/);
+        } finally {
+          writeFileSync(file, original);
+        }
+      });
+    }
+  }
 });
 
 test("leaderboard refuses both mixed environment versions and declared benchmark contamination", async () => {

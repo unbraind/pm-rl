@@ -3,11 +3,34 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { EXIT_CODE, isPmCliExpectedError } from "@unbrained/pm-cli/sdk/runtime";
 import { hashJson, type JsonValue } from "../json-identity.ts";
 import { archiveTransferCorpus, recordTransferPlan, recordTransferEvaluation, replayTransferEvaluation, planTransferArchive, TRANSFER_DESIGN } from "../proposer-transfer.ts";
-import { readDiagnosticReceipt, requireDiagnosticScratch, restoreDiagnosticReceipt, replayDiagnosticMain, type DiagnosticReceipt } from "./fixtures/transfer-replay.ts";
+import { readDiagnosticReceipt, rebuildDiagnosticCorpus, requireDiagnosticScratch, restoreDiagnosticReceipt, replayDiagnosticMain, type DiagnosticReceipt } from "./fixtures/transfer-replay.ts";
+import { withTransferScratch } from "./fixtures/transfer-scratch.ts";
 import { processWorkspace } from "./fixtures/process-workspace.ts";
 import { transferCorpus, sealTransferCorpus } from "./fixtures/transfer-corpus.ts";
+
+/** Identify the receipt refusal through the same typed fields available to callers. */
+function missingEvaluations(error: unknown): boolean {
+  return isPmCliExpectedError(error) && error.exitCode === EXIT_CODE.USAGE && error.context.code === "diagnostic_receipt_no_evaluations";
+}
+
+test("a sealed receipt with no evaluations refuses before reading sources or creating scratch", async () => {
+  await withTransferScratch("transfer-empty-", async (scratch) => {
+    const { digest: _digest, ...historical } = readDiagnosticReceipt(resolve(import.meta.dirname, "../docs/proposer-transfer-receipt.json"));
+    const record = { ...historical, evaluations: [] };
+    const receipt = { ...record, digest: hashJson(record as unknown as JsonValue) };
+    const file = join(scratch, "receipt.json");
+    writeFileSync(file, JSON.stringify(receipt));
+    const project = join(scratch, "replay");
+    const fleet = join(scratch, "unopened-fleet");
+    assert.throws(() => readDiagnosticReceipt(file), missingEvaluations);
+    assert.throws(() => rebuildDiagnosticCorpus(receipt, project, fleet), missingEvaluations);
+    await assert.rejects(replayDiagnosticMain(["--receipt", file, "--pm-root", join(project, ".agents/pm"), "--fleet", fleet]), missingEvaluations);
+    assert.equal(existsSync(project), false);
+  });
+});
 
 test("malformed decoded diagnostic receipts refuse with shape evidence before source or tracker effects", async () => {
   const w = await processWorkspace(); const original = readDiagnosticReceipt(resolve(import.meta.dirname, "../docs/proposer-transfer-receipt.json"));
@@ -68,6 +91,10 @@ test("compact receipt restores native transfer evidence without development trac
   writeFileSync(file, JSON.stringify({ ...receipt, design: { ...design, effect: 0.5 } }));
   assert.throws(() => readDiagnosticReceipt(file), /diagnostic_receipt_digest/);
   rmSync(source.root, { recursive: true });
+  const empty = { ...data, evaluations: [] };
+  const initial = (await target.client.listAllComplete({ includeBody: true })).items;
+  await assert.rejects(restoreDiagnosticReceipt(target.client, { ...empty, digest: hashJson(empty as unknown as JsonValue) }, corpus), missingEvaluations);
+  assert.deepEqual((await target.client.listAllComplete({ includeBody: true })).items, initial);
   assert.deepEqual(await restoreDiagnosticReceipt(target.client, receipt, corpus), [measured.digest]);
   assert.deepEqual(await replayTransferEvaluation(target.client, measured.digest), measured.report);
   const before = (await target.client.listAllComplete({ includeBody: true })).items;

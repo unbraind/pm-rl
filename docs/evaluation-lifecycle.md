@@ -8,6 +8,12 @@ original serialization and timestamp-based ordering. There is no in-place
 upgrade: choose a fresh candidate and review a new design. Fixed plans do not
 accept this option.
 
+Approval and registration check the final Plan ID and every reserved outcome ID
+against the 200-byte UTF-8 write limit. Count the project prefix and the complete
+suffix, including the look number, fixed result or shadow observation digest.
+An oversized reservation refuses before the review or Plan is written. Existing
+declarations can still be read and retried.
+
 The lifecycle is review approved → Plan sealed → all collection Runs → candidate
 → ordered looks → promotion. Collection Runs are exchangeable. Each later stage
 binds **every** earlier-stage artifact, including every collection Run at every
@@ -91,8 +97,10 @@ The [retained receipt](evaluation-lifecycle-evidence.json) uses a read-only copy
 of public `unbraind/pm-rl` main, with its source commit and authoritative record
 digest. The acceptance script verifies that commit: it extracts the commit's
 `.agents/pm` tree with `git archive` and refuses unless that tree has the same
-digest as the source copy. The digest length-prefixes every path and file body. It selects the first 64 canonical item IDs and records the
-closed-item fraction against constant 0.5. These are descriptive bounded values,
+digest as the source copy. The digest uses `/` between path components on every
+host and length-prefixes the UTF-8 path bytes and the file bytes. The replay
+selects the first 64 canonical item IDs and records the closed-item fraction
+against constant 0.5. These are descriptive bounded values,
 not measured policy improvement. All items belong to **one repository correlation
 unit**, so the conservative sequential gate refuses promotion.
 
