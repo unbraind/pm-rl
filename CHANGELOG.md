@@ -4,6 +4,7 @@
 
 ### Dependencies
 
+- Bump the dependencies group across 1 directory with 5 updates ([#231](https://github.com/unbraind/pm-rl/pull/231))
 - Bump the pm-github-workflows group with 2 updates ([#229](https://github.com/unbraind/pm-rl/pull/229))
 - Bump actions/download-artifact from 7 to 8 ([#197](https://github.com/unbraind/pm-rl/pull/197))
 - Bump actions/upload-artifact from 6 to 7 ([#195](https://github.com/unbraind/pm-rl/pull/195))
