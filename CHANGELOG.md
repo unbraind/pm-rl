@@ -1,6 +1,12 @@
 # Changelog
 
-## 2026.11.30 - 2026-11-30
+## Unreleased
+
+### Dependencies
+
+- Bump actions/upload-artifact from 6 to 7
+
+## 2026.11.30 - 2026-12-02
 
 No changes.
 
