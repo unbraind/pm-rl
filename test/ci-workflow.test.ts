@@ -39,12 +39,16 @@ test("quick CI shards coverage with exact replay and unchanged required names", 
   for (const job of Object.values(jobs)) assert.ok(job["timeout-minutes"] <= 22);
 });
 
-test("npm pack shim regression runs on a native Windows runner", () => {
+test("pack, installed host and output path regressions run on a native Windows runner", () => {
   const job = jobs["windows-npm-pack"];
   assert.ok(job, "missing Windows npm pack job");
   assert.equal(job["runs-on"], "windows-latest");
+  assert.ok(job.steps.some(step => step.uses?.startsWith("actions/checkout@")
+    && step.with?.ref === "${{ github.event.pull_request.head.sha || github.sha }}"));
   assert.ok(job.steps.some(step => step.uses?.startsWith("actions/setup-node@") && step.with?.["node-version"] === 22));
   assert.ok(job.steps.some(step => step.run === "node --test --test-concurrency=1 test/npm-pack.test.ts"));
+  assert.ok(job.steps.some(step => step.uses?.startsWith("oven-sh/setup-bun@")));
+  assert.ok(job.steps.some(step => step.run === "node --test --test-concurrency=1 test/packed-host.test.ts test/evidence-paths.test.ts"));
 });
 
 /** The engines-floor launcher's dry-run output for a single matrix leg. */
