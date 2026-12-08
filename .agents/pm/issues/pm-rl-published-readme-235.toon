@@ -1,0 +1,51 @@
+id: pm-rl-published-readme-235
+title: README still says the published package is unreleased
+description: ""
+type: Issue
+status: open
+priority: 2
+tags[1]: "gh:unbraind/pm-rl#235"
+created_at: "2026-12-08T15:27:06.893Z"
+updated_at: "2026-12-08T15:29:01.121Z"
+author: codex-sol
+comments[2]{created_at,author,text}:
+  "2026-12-08T15:27:10.278Z",codex-sol,"On December 8, 2026, the npm registry latest tag pointed to pm-rl 2026.11.30. Replace the first-release notice with registry and local dependency activation. Checked the host SDK and Node.js requirements in manifest.json and package.json. Preserve maintainer verification instructions for future releases."
+  "2026-12-08T15:28:58.947Z",codex-sol,"The live 2026.11.30 npm archive still says the first npm release is pending. Restoring only README.md from main failed the real npm pack README assertion (0/1); restoring the edited README passed (1/1). All 34 linked tests passed with zero skips, along with lint, typecheck, and changelog check. The local tarball instructions now use the emitted version, and the packaged example still uses the local npm/Bun dependency. Exact-head PR CI verifies the rest."
+files[2]{path,scope}:
+  README.md,project
+  test/npm-pack.test.ts,project
+tests[4]:
+  - command: node --test --test-concurrency=2 test/npm-pack.test.ts test/release-approval.test.ts
+    scope: project
+    timeout_seconds: 1200
+    provenance:
+      author: codex-sol
+      created_at: "2026-12-08T15:28:11.818Z"
+      source_kind: local_mutation
+      source_ref: docs/published-readme-1208
+  - command: npm run lint
+    scope: project
+    provenance:
+      author: codex-sol
+      created_at: "2026-12-08T15:28:13.166Z"
+      source_kind: local_mutation
+      source_ref: docs/published-readme-1208
+  - command: npm run typecheck
+    scope: project
+    provenance:
+      author: codex-sol
+      created_at: "2026-12-08T15:28:14.440Z"
+      source_kind: local_mutation
+      source_ref: docs/published-readme-1208
+  - command: "npm run changelog:check"
+    scope: project
+    provenance:
+      author: codex-sol
+      created_at: "2026-12-08T15:28:15.765Z"
+      source_kind: local_mutation
+      source_ref: docs/published-readme-1208
+docs[1]{path,scope}:
+  README.md,project
+github_number: 235
+github_url: "https://github.com/unbraind/pm-rl/issues/235"
+body: ""

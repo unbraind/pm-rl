@@ -7,6 +7,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
 import { npmBuild, npmPack } from "../scripts/npm-pack.ts";
 
 test("Windows passes only fixed arguments to npm.cmd and keeps the archive path in npm configuration", (t) => {
@@ -95,4 +96,17 @@ test("real npm dry-run and plain receipts preserve build and prepack behavior", 
     rmSync(join(destination, filename));
     assert.equal(existsSync(join(cwd, "prepack.marker")), mode === "silent-with-scripts");
   }
+});
+
+test("packed README documents the published npm package", (t) => {
+  const { destination, options } = fixture(t);
+  const cwd = fileURLToPath(new URL("../", import.meta.url));
+  const packed = JSON.parse(npmPack("json", destination, { ...options, cwd })) as { filename: string }[];
+  assert.equal(packed.length, 1);
+  const readme = childProcess.execFileSync("tar", ["-xOzf", join(destination, packed[0].filename), "package/README.md"], {
+    cwd: destination, env: options.env, encoding: "utf8", timeout: options.timeout,
+  });
+  assert.doesNotMatch(readme, /unreleased package|first npm release is pending|once published/iu, "packed README must not describe a pending first release");
+  assert.match(readme, /`pm-rl` is published on npm/u);
+  assert.match(readme, /pm package install npm:pm-rl/u);
 });
