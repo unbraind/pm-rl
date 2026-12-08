@@ -11,8 +11,8 @@ bounded collect → train → evaluate → promote-or-reject cycle over the buil
 bandit or a calibration head over a frozen System One decision model, records every generation as tracker items and merge-safe history, and stops itself on its
 own hard bounds. Interrupted executions resume from persisted generations; `loop status` reconstructs their state.
 
-`pm-rl` is published on npm. On December 8, 2026, the registry's
-`latest` tag pointed to [version 2026.11.30](https://www.npmjs.com/package/pm-rl/v/2026.11.30).
+`pm-rl` is published on npm. The [npm package page](https://www.npmjs.com/package/pm-rl)
+lists the current version and release history.
 
 ## Install and activate
 
