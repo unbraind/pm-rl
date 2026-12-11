@@ -2,14 +2,17 @@ id: pm-rl-github-eecd7460423f-202
 title: Make the packed LM CLI proof budget follow the test profile
 description: "Tracks https://github.com/unbraind/pm-rl/issues/202. The quick Node 26 coverage shard exhausted the packed LM subprocess watchdog after producing a valid rejection receipt."
 type: Issue
-status: open
+status: closed
 priority: 2
 tags[1]: "gh:unbraind/pm-rl#202"
 created_at: "2026-11-26T01:29:59.078Z"
-updated_at: "2026-11-26T09:55:45.799Z"
+updated_at: "2026-12-11T16:25:45.002Z"
+closed_at: "2026-11-26T05:44:55Z"
+completed_at: "2026-11-26T05:44:55Z"
 author: codex-agent
 acceptance_criteria: Scale the wall-clock watchdog with the test profile.; Always verify three generations and the persisted contamination refusal.; Prove a subprocess exceeding its scaled watchdog still fails.
-comments[17]{created_at,author,text}:
+comments[18]{created_at,author,text}:
+  "2026-11-24T18:15:04Z","coderabbitai[bot]","<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated issue plan by CodeRabbit -->\n<details>\n<summary>🔗 Related PRs</summary>\n<dl>\n<dd>\n<br>\n\nunbraind/pm-rl#180 - Split quick PR checks from full local CI and hosted Docker drills [merged]\nunbraind/pm-rl#174 - Adopt pm-cli 2026.11.14 extension option contract and land the pm-toolchain bump [merged]\n</dd>\n</dl>\n</details>\n\n---\n<details>\n<summary>📝 Issue Planner</summary>\n<dl>\n<dd>\n<br>\n\n<sub>Check the box below or use the `@coderabbitai plan` command to generate an implementation plan and prompts that you can use with your favorite coding assistant.</sub>\n\n- [ ] <!-- {\"checkboxId\":\"8d4f2b9c-3e1a-4f7c-a9b2-d5e8f1c4a7b9\"} --> Create Plan\n</dd>\n</dl>\n</details>\n\n\n---\n<details>\n<summary> 🧪 Issue enrichment is currently in open beta.</summary>\n<dl>\n<dd>\n<br>\n\n\nYou can configure auto-planning by selecting labels in the issue_enrichment configuration.\n\nTo disable automatic issue enrichment, add the following to your `.coderabbit.yaml`:\n```yaml\nissue_enrichment:\n  auto_enrich:\n    enabled: false\n```\n</dd>\n</dl>\n</details>\n\n💬 Have feedback or questions? Drop into our [discord](https://discord.gg/coderabbit)!\n\n<!-- pm-github:comment:7140375699 -->"
   "2026-11-26T01:30:07.354Z",codex-agent,Read issue #202 and its comment. The original CI job failed on the Node 26 coverage shard at the reported 27.3 s while producing the expected evaluation_rejected result. Reproducing the focused instrumented test against the unchanged checkout and auditing other fixed 20-second subprocess watchdogs.
   "2026-11-26T01:30:54.141Z",codex-agent,"Reproduced unchanged under targeted Node 26.13.0 V8 coverage at quick depth: 0/1 passed, ETIMEDOUT after 30.989 s total. The hosted Node 26.13.1 log confirms a 25-second subprocess watchdog (despite the former test title), SIGTERM and a valid evaluation_rejected receipt. The evaluation-plan 100k fence scan has the remaining fixed 20-second child watchdog. Plan: preserve their actual ordinary-run limits, scale their budgets for V8 coverage and explicit deep profiles, and exercise a real over-budget child."
   "2026-11-26T01:33:06.790Z",codex-agent,"The test-only proof runner preserves a finite watchdog: 2x under V8 coverage, with explicit PM_TEST_TIME_SCALE taking precedence. The LM watchdog stays at its 25-second ordinary baseline and the scan keeps its 20-second subprocess and two-second inner scan baselines. The LM acceptance also verifies the persisted comment text on the approval item."
@@ -40,5 +43,14 @@ tests[5]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,
   bun test test/proof-budget.test.ts,project,90,pi-glm,"2026-11-26T03:26:27.366Z",local_mutation,fix/packed-lm-proof-wall-clock
 docs[1]{path,scope}:
   docs/lm-adapter.md,project
+github_close_reason: "Closed on GitHub as completed on 2026-11-26T05:44:55Z; closing PR https://github.com/unbraind/pm-rl/pull/205 (\"Scale the packed LM CLI proof watchdog under coverage\")"
+github_closed_at: "2026-11-26T05:44:55Z"
+github_created_at: "2026-11-24T18:14:44Z"
+github_link_only: false
+github_number: 202
+github_release: v2026.11.26
+github_state: closed
+github_state_reason: completed
+github_updated_at: "2026-11-26T05:44:55Z"
 github_url: "https://github.com/unbraind/pm-rl/issues/202"
 body: ""

@@ -1,13 +1,16 @@
 id: pm-rl-github-eecd7460423f-167
 title: "Follow-up to #148: reject a transfer replay receipt with no evaluations"
-description: "GH issue #167: https://github.com/unbraind/pm-rl/issues/167 · author @unbraind · created 2026-11-12T04:05:32Z · updated 2026-11-12T04:05:32Z"
+description: "GH issue #167: https://github.com/unbraind/pm-rl/issues/167 · author @unbraind · state reason completed · created 2026-11-12T04:05:32Z · updated 2026-11-29T15:24:16Z"
 type: Issue
-status: open
+status: closed
 priority: 2
 tags[2]: "gh:unbraind/pm-rl#167","github_author:unbraind"
 created_at: "2026-11-12T04:05:32Z"
-updated_at: "2026-11-29T14:42:23.615Z"
+updated_at: "2026-12-11T16:25:41.484Z"
+closed_at: "2026-11-29T15:24:16Z"
+completed_at: "2026-11-29T15:24:16Z"
 author: pm-github
+release: v2026.11.30
 comments[4]{created_at,author,text}:
   "2026-11-29T14:22:17.714Z",codex-agent,"Reproduced on bf054f6. A correctly rehashed historical receipt with evaluations=[] passed the file reader. Direct restore on a real non-Git tracker returned [] and increased its item count from 1 to 7. Add one typed refusal before source reconstruction and native writes; retain one- and two-evaluation receipts."
   "2026-11-29T14:25:08.054Z",codex-agent,"Revert proof in disposable copies: removing only the reader guard made the sealed empty file pass. Removing only the rebuild guard reached the missing fleet path. Removing only the native restore guard returned success. Each selected regression failed once. Changing the lower bound to two refused the valid single-evaluation fixture and failed the compact-restore test. The original implementation failed both new refusal assertions. Restored receipt suite passed 5/5, including the historical two-evaluation receipt."
@@ -20,14 +23,15 @@ tests[1]{command,scope,timeout_seconds,pm_context_mode,workspace_context_mode,pr
   node --test --test-concurrency=2 test/transfer-receipt.test.ts,project,240,none,snapshot,codex-agent,"2026-11-29T14:24:33.124Z",local_mutation,fix/reject-transfer-replay-without-evaluations
 docs[1]{path,scope}:
   docs/proposer-transfer.md,project
-github_close_reason: ""
-github_closed_at: ""
+close_reason: "Closed on GitHub as completed on 2026-11-29T15:24:16Z; closing PR https://github.com/unbraind/pm-rl/pull/219 (\"Reject diagnostic transfer receipts with no evaluations\")"
+github_close_reason: "Closed on GitHub as completed on 2026-11-29T15:24:16Z; closing PR https://github.com/unbraind/pm-rl/pull/219 (\"Reject diagnostic transfer receipts with no evaluations\")"
+github_closed_at: "2026-11-29T15:24:16Z"
 github_created_at: "2026-11-12T04:05:32Z"
 github_link_only: false
 github_number: 167
-github_release: ""
-github_state: open
-github_state_reason: unspecified
-github_updated_at: "2026-11-12T04:05:32Z"
+github_release: v2026.11.30
+github_state: closed
+github_state_reason: completed
+github_updated_at: "2026-11-29T15:24:16Z"
 github_url: "https://github.com/unbraind/pm-rl/issues/167"
 body: "Follow-up to #148. CodeRabbit's review of d7b2dbf left one non-blocking finding in the transfer replay fixture:\n\n- [test/fixtures/transfer-replay.ts:58](https://github.com/unbraind/pm-rl/pull/148#discussion_r4546096808): Reject a receipt with no evaluations.\n\nEach fix needs a test that fails on revert."

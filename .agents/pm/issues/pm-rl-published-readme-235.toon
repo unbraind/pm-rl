@@ -2,11 +2,13 @@ id: pm-rl-published-readme-235
 title: README still says the published package is unreleased
 description: ""
 type: Issue
-status: open
+status: closed
 priority: 2
 tags[1]: "gh:unbraind/pm-rl#235"
 created_at: "2026-12-08T15:27:06.893Z"
-updated_at: "2026-12-08T15:29:01.121Z"
+updated_at: "2026-12-11T16:25:43.386Z"
+closed_at: "2026-12-08T19:10:31Z"
+completed_at: "2026-12-08T19:10:31Z"
 author: codex-sol
 comments[2]{created_at,author,text}:
   "2026-12-08T15:27:10.278Z",codex-sol,"On December 8, 2026, the npm registry latest tag pointed to pm-rl 2026.11.30. Replace the first-release notice with registry and local dependency activation. Checked the host SDK and Node.js requirements in manifest.json and package.json. Preserve maintainer verification instructions for future releases."
@@ -46,6 +48,14 @@ tests[4]:
       source_ref: docs/published-readme-1208
 docs[1]{path,scope}:
   README.md,project
+github_close_reason: "Closed on GitHub as completed on 2026-12-08T19:10:31Z; closing PR https://github.com/unbraind/pm-rl/pull/236 (\"Document the published pm-rl package\")"
+github_closed_at: "2026-12-08T19:10:31Z"
+github_created_at: "2026-12-08T15:26:24Z"
+github_link_only: false
 github_number: 235
+github_release: v2026.12.08
+github_state: closed
+github_state_reason: completed
+github_updated_at: "2026-12-08T19:10:31Z"
 github_url: "https://github.com/unbraind/pm-rl/issues/235"
 body: ""

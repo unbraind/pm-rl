@@ -1,13 +1,16 @@
 id: pm-rl-github-eecd7460423f-203
 title: "Unmet spec criteria: leaderboard proof for incomplete tracker reads"
-description: "GH issue #203: https://github.com/unbraind/pm-rl/issues/203 · author @unbraind · created 2026-11-24T19:11:54Z · updated 2026-11-24T19:11:54Z"
+description: "GH issue #203: https://github.com/unbraind/pm-rl/issues/203 · author @unbraind · state reason completed · created 2026-11-24T19:11:54Z · updated 2026-11-29T11:11:09Z"
 type: Issue
-status: open
+status: closed
 priority: 2
 tags[2]: "gh:unbraind/pm-rl#203","github_author:unbraind"
 created_at: "2026-11-24T19:11:54Z"
-updated_at: "2026-11-29T10:46:35.485Z"
+updated_at: "2026-12-11T16:25:42.340Z"
+closed_at: "2026-11-29T11:11:09Z"
+completed_at: "2026-11-29T11:11:09Z"
 author: pm-github
+release: v2026.11.30
 comments[10]{created_at,author,text}:
   "2026-11-29T09:31:32.525Z",codex-agent,"Review found one leaderboard command and no existing test for a partial SDK inventory. Reproducing with an independently unreadable item beside a valid evaluation, then checking the installed command in JSON and TOON."
   "2026-11-29T09:32:16.322Z",codex-agent,Reproduced on unchanged main. One EvalResult ranked when the tracker was healthy. Damaging an unrelated Task left that EvalResult visible in a permissive list with completeness.status=partial and unreadable_item_count=1. The real SDK and leaderboard returned list_source_incomplete (exit 1). The packed Node and Bun CLI each returned exit 1 and empty stdout in JSON and default TOON mode. The existing suite exercises graph damage but lacks this inventory failure. No runtime fix is needed.
@@ -26,14 +29,15 @@ tests[1]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,
 docs[2]{path,scope}:
   README.md,project
   RECURSIVE_TRAINING.md,project
-github_close_reason: ""
-github_closed_at: ""
+close_reason: "Closed on GitHub as completed on 2026-11-29T11:11:09Z; closing PR https://github.com/unbraind/pm-rl/pull/217 (\"Prove leaderboard refusal on incomplete tracker reads\")"
+github_close_reason: "Closed on GitHub as completed on 2026-11-29T11:11:09Z; closing PR https://github.com/unbraind/pm-rl/pull/217 (\"Prove leaderboard refusal on incomplete tracker reads\")"
+github_closed_at: "2026-11-29T11:11:09Z"
 github_created_at: "2026-11-24T19:11:54Z"
 github_link_only: false
 github_number: 203
-github_release: ""
-github_state: open
-github_state_reason: unspecified
-github_updated_at: "2026-11-24T19:11:54Z"
+github_release: v2026.11.30
+github_state: closed
+github_state_reason: completed
+github_updated_at: "2026-11-29T11:11:09Z"
 github_url: "https://github.com/unbraind/pm-rl/issues/203"
 body: "> Leaderboard exits non-zero for mixed environment versions, contaminated suites, malformed EvalResults, and incomplete reads\n\nExisting tests in `test/leaderboard.test.ts` verify typed nonzero results for mixed environment versions and benchmark contamination, malformed EvalResult bodies, and incomplete or ambiguous EvalResult edges. The `index.ts` calls `listAllComplete` before ranking. The graph test covers damaged edges within a complete inventory. Incomplete SDK enumeration still needs a command regression.\n\nAdd a leaderboard regression with an incomplete tracker read. Assert a nonzero refusal and no successful or partial ranking in the command result. Use a temporary tracker with a real SDK failure where practical."
