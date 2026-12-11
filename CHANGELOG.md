@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Toolchain/pin bump PR fails: pm-ops publish attestation ([pm-rl-dec-toolchain](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-dec-toolchain.toon))
+
 ## 2026.12.8 - 2026-12-08
 
 ### Dependencies
