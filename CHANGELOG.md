@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 2026.12.8 - 2026-12-08
 
 ### Dependencies
 
+- Bump cross-spawn from 7.0.6 to 7.1.2 ([#233](https://github.com/unbraind/pm-rl/pull/233))
 - Bump unbraind/pm-ops/.github/workflows/daily-release.yml from 2026.11.14 to 2026.11.27 ([#230](https://github.com/unbraind/pm-rl/pull/230))
-- Bump the pm-toolchain group across 1 directory with 3 updates
 - Bump the dependencies group across 1 directory with 5 updates ([#231](https://github.com/unbraind/pm-rl/pull/231))
 - Bump the pm-github-workflows group with 2 updates ([#229](https://github.com/unbraind/pm-rl/pull/229))
 - Bump actions/download-artifact from 7 to 8 ([#197](https://github.com/unbraind/pm-rl/pull/197))

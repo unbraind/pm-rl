@@ -2,7 +2,8 @@
 
 import assert from "node:assert/strict";
 import { assertMissingHostOption } from "./fixtures/extension-option-refusal.ts";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
+import { resolvePackedHost, runPackedCommand } from "./fixtures/packed-host.ts";
 import { npmPack } from "../scripts/npm-pack.ts";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -259,10 +260,10 @@ test("a referenced environment is refused at the write boundary by the command, 
   // npm 10 on Node 22 also prints the prepare script's output to stdout.
   const archive = packOutput.trim().split(/\r?\n/).at(-1);
   assert.ok(archive && /^pm-rl-.*\.tgz$/.test(archive), "npm pack did not return the pm-rl archive as its final line");
-  execFileSync(join(process.cwd(), "node_modules", ".bin", "pm"), ["package", "install", join(root, archive), "--project", "--json"], {
-    cwd: root,
-    encoding: "utf8",
-  });
+  const host = resolvePackedHost("project-local", process.cwd(), process.env);
+  /** Exercise the real packaged extension through the pinned repository host. */
+  const invoke = (...args: string[]): string => runPackedCommand(host, args, { cwd: root });
+  invoke("package", "install", join(root, archive), "--project", "--json");
   const environmentFile = join(root, "environment.json");
   writeFileSync(environmentFile, JSON.stringify(SPEC));
   const environment = resultOf(await harness.runCommand({ command: "rl env register", pmRoot, options: { file: environmentFile } }));
@@ -284,13 +285,13 @@ test("a referenced environment is refused at the write boundary by the command, 
     JSON.stringify({ ...SPEC, reward_specification: { goal: 999 } }, null, 2),
     "```",
   ].join("\n");
-  const pmBin = join(process.cwd(), "node_modules", ".bin", "pm");
-  const command = spawnSync(pmBin, ["update", environment.id!, "--body", changedBody, "--message", "attempt guarded edit", "--json"], {
-    cwd: root,
-    encoding: "utf8",
-  });
-  assert.notEqual(command.status, 0);
-  assert.match(`${command.stdout}\n${command.stderr}`, /immutable|environment_referenced/);
+  assert.throws(() => invoke("update", environment.id!, "--body", changedBody, "--message", "attempt guarded edit", "--json"),
+    (error: unknown) => {
+      assert.ok(error instanceof Error && "status" in error && typeof error.status === "number" && error.status !== 0);
+      assert.ok("stdout" in error && "stderr" in error);
+      assert.match(`${error.stdout}\n${error.stderr}`, /immutable|environment_referenced/);
+      return true;
+    });
 
   await assert.rejects(
     client.update(environment.id!, { body: changedBody, message: "attempt SDK edit" }),

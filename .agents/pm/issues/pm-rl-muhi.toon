@@ -6,7 +6,32 @@ status: open
 priority: 2
 tags[1]: "gh:unbraind/pm-rl#225"
 created_at: "2026-11-30T22:08:34.649Z"
-updated_at: "2026-11-30T22:08:34.649Z"
+updated_at: "2026-12-08T12:36:07.262Z"
 author: codex-agent
 acceptance_criteria: Run focused native Windows tests for the pinned host launchers and same-drive sibling evidence output paths; retain npm and Bun consumer assertions and the evidence publication boundary.
+comments[3]{created_at,author,text}:
+  "2026-12-08T12:29:11.972Z",codex-sol,"Reusing the existing issue item keyed by gh:unbraind/pm-rl#225. Consolidate pinned npm/Bun host entry points; use native path containment before evidence staging; exercise the real post-pack launchers and guard in the Windows job."
+  "2026-12-08T12:34:24.734Z",codex-sol,"Behavioral reverts in disposable copies all failed as intended and passed after restoration. The previous POSIX pm path returned without checking the Windows pm.cmd shim; the literal ../ guard refused a same-drive Windows sibling; the old archive slash check accepted a drive-rooted member. The committed Git schema path check now uses POSIX path semantics explicitly, because that input is a Git tree name rather than a host path."
+  "2026-12-08T12:36:05.270Z",codex-sol,"The eight named test files passed 68/68 through pm test in a source snapshot without PM context, including the real npm global, Bun global, npx, bunx and npm local routes. Build, test typecheck, lint and typecheck passed. Native Windows verification is assigned to the exact PR-head Windows job, which runs the existing npm pack tests plus both focused files without regenerating evidence."
+files[11]{path,scope}:
+  .github/workflows/ci.yml,project
+  dataset.ts,project
+  test/ci-workflow.test.ts,project
+  test/evidence-paths.test.ts,project
+  test/fixtures/evidence-paths.ts,project
+  test/fixtures/packed-host.ts,project
+  test/fixtures/proposer-packed.ts,project
+  test/index.test.ts,project
+  test/packed-host.test.ts,project
+  test/refresh-public-evidence.ts,project
+  test/training-influence.packed.ts,project
+tests[4]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=2 test/ci-workflow.test.ts test/dataset.test.ts test/evidence-paths.test.ts test/evidence-publication.test.ts test/history-status-roles.test.ts test/index.test.ts test/npm-pack.test.ts test/packed-host.test.ts,project,codex-sol,"2026-12-08T12:34:01.303Z",local_mutation,fix/windows-packed-launch-225
+  npm run lint,project,codex-sol,"2026-12-08T12:34:02.297Z",local_mutation,fix/windows-packed-launch-225
+  npm run typecheck,project,codex-sol,"2026-12-08T12:34:03.246Z",local_mutation,fix/windows-packed-launch-225
+  "npm run changelog:check",project,codex-sol,"2026-12-08T12:34:04.380Z",local_mutation,fix/windows-packed-launch-225
+docs[1]{path,scope}:
+  docs/training-influence.md,project
+github_number: 225
+github_url: "https://github.com/unbraind/pm-rl/issues/225"
 body: "# Windows portability beyond packing\n\nRelated to #218. The npm pack invocation can use the native shim independently of the rest of the evidence pipeline. These separate launch and path assumptions still need native Windows coverage.\n\n- `test/fixtures/proposer-packed.ts` uses direct npm install and npx launches and assumes the Unix global `bin/pm` and local `node_modules/.bin/pm` entry points. `test/training-influence.packed.ts` uses `sh` to discover npm and also assumes Unix host entry points.\n- The packed test in `test/index.test.ts` directly launches `node_modules/.bin/pm` after packing. Exercise the pinned host through an entry point that also works with Windows npm bin shims.\n- `test/refresh-public-evidence.ts` checks an outside output directory using a literal `../` prefix. Windows returns a backslash after `..` for nested sibling paths on the same drive. The guard can reject a valid external output directory before either pack runs.\n\nThese are source-confirmed platform assumptions. Add focused native Windows tests for the affected post-pack host acquisition and output-path guard. Keep the existing npm and Bun consumer assertions and the evidence publication boundary."

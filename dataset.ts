@@ -94,7 +94,7 @@ export function committedTrackerStatusRegistry(root: string, commit: string): Re
   /** Apply identical path, blob and JSON bounds to both committed schema sections. */
   const readSchemaFile = (section: "statuses" | "workflows"): unknown => {
     const file = schema?.files?.[section]?.trim() || `schema/${section}.json`;
-    assert.ok(typeof file === "string" && !file.startsWith("/") && !file.includes("\\") && file.split("/").every((part) => part !== ".."), section === "statuses" ? "dataset_status_schema_path" : "dataset_workflow_schema_path");
+    assert.ok(typeof file === "string" && !posix.isAbsolute(file) && !file.includes("\\") && file.split("/").every((part) => part !== ".."), section === "statuses" ? "dataset_status_schema_path" : "dataset_workflow_schema_path");
     const path = posix.normalize(`.agents/pm/${file}`);
     return paths.has(path) ? parseBoundedJson(historyBlobs(root, commit, [path])[0]) : null;
   };

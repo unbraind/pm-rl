@@ -11,18 +11,55 @@ bounded collect → train → evaluate → promote-or-reject cycle over the buil
 bandit or a calibration head over a frozen System One decision model, records every generation as tracker items and merge-safe history, and stops itself on its
 own hard bounds. Interrupted executions resume from persisted generations; `loop status` reconstructs their state.
 
+`pm-rl` is published on npm. The [npm package page](https://www.npmjs.com/package/pm-rl)
+lists the current version and release history.
+
+## Install and activate
+
+Use the `@unbrained/pm-cli` host SDK `>=2026.11.8` and Node.js `>=22.18.0`.
+Run activation commands from an initialized pm project (`pm init`).
+With a compatible host already installed, activate directly from the registry:
+
+```sh
+pm package install npm:pm-rl
+pm rl --help
+```
+
+To install both packages as local dependencies, then activate the extension,
+choose npm or Bun:
+
+```sh
+npm install "@unbrained/pm-cli@>=2026.11.8" pm-rl
+npx --no-install pm package install ./node_modules/pm-rl
+
+bun add "@unbrained/pm-cli@>=2026.11.8" pm-rl
+bunx --bun --no-install pm package install ./node_modules/pm-rl
+```
+
+To run the host without adding it as a project dependency, use npx or bunx:
+
+```sh
+npx --package "@unbrained/pm-cli@>=2026.11.8" pm package install npm:pm-rl
+bunx --bun --package "@unbrained/pm-cli@>=2026.11.8" pm package install npm:pm-rl
+```
+
+`pm-rl` exports an SDK and has no standalone executable. Run npx or bunx
+against the pm host. Installing the npm package alone does not activate it.
+
+## Quick start
+
+After activation, run commands through the pm host:
+
 ```bash
-npm install --save-dev pm-rl     # or: bun add -d pm-rl
-pm package install ./node_modules/pm-rl --project
 pm rl env register --file environments/grid-v3.json
 pm rl benchmark register --file benchmarks/safety-v1.json
 pm rl eval record --run run-ppo-7 --benchmark benchmark-safety-v1-... --checkpoint sha256:... --score 0.91 --passed true
 pm rl leaderboard benchmark-safety-v1-...
 ```
 
-To run the built-in recursive loop in an initialized project, install the package
-as above, create a Decision containing the promotion allowance, then run the
-packaged example:
+To run the built-in recursive loop, use the local npm or Bun dependency
+installation above so the examples are available under `node_modules/pm-rl`.
+Create a Decision containing the promotion allowance, then run the packaged example:
 
 ```bash
 printf '%s\n' '```json' '{"permitted_promotions":3}' '```' > approval.md
@@ -39,9 +76,10 @@ A different Decision returns `loop_approval_mismatch` before a trainer starts.
 To use a separate budget, start a new loop ID.
 
 For a local build, run `npm run build` and `npm pack` in this repository, then
-install the resulting tarball with `npm install ../artifacts/pm-rl-2026.7.31.tgz`
-in the consumer project before `pm package install ./node_modules/pm-rl --project`. Initialize a fresh consumer
-with `pm init rl --defaults` first. The seed Generation retains the whole
+install the resulting tarball in the consumer project with
+`npm install ../artifacts/pm-rl-VERSION.tgz`, substituting its location and version.
+Initialize a fresh consumer with `pm init rl --defaults`, then activate with
+`pm package install ./node_modules/pm-rl --project`. The seed Generation retains the whole
 configuration and a terminal report in its comment history; each attempted
 generation retains its collection metrics, checkpoint weights and evaluation
 results. Budget and generation limits stop before another batch is collected.
@@ -66,32 +104,6 @@ locally for two real `tev1:4b` generations. Override
 CI uses real in-process HTTP servers and never calls Ollama.
 
 ---
-
-## Install and release approval
-
-The first npm release is pending the maintainer's interactive bootstrap. After
-that first publish, the maintainer configures npm trusted publishing for
-`release.yml` and sets the repository variable `PM_RELEASE_APPROVED` to `true`.
-The daily workflow and manual dispatch both require this variable and `main`.
-Publishing uses OIDC with provenance; no stored npm token is needed.
-
-Once published, install the package and compatible pm host, then activate the
-extension in an initialized pm project:
-
-```sh
-npm install pm-rl @unbrained/pm-cli
-npx --no-install pm package install ./node_modules/pm-rl
-
-bun add pm-rl @unbrained/pm-cli
-bunx --bun --no-install pm package install ./node_modules/pm-rl
-
-pm package install npm:pm-rl
-pm rl --help
-```
-
-The package exports its SDK through `main` and `types` and registers commands
-with pm. It has no standalone `bin`: use `npx pm` or `bunx --bun pm` through
-the installed host. npm/Bun dependency installation alone does not activate it.
 
 ## Why this exists
 
@@ -1207,10 +1219,6 @@ roots/directories/leaves/cleanup gates, and a peer replacing a lease.
 
 Every workflow job granted write permissions, including CodeQL, Dependabot and
 reusable workflow calls, requires the exact repository `unbraind/pm-rl`.
-The approval variable controls GitHub releases; it does not impose a local npm
-publishing hold. Maintainers run the prepublish checks and authenticate with npm
-for local publication. The first local publish uses `--provenance=false`; daily
-GitHub OIDC releases keep provenance enabled.
 
 ## Measured training-slice influence
 

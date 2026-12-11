@@ -11,16 +11,15 @@ import { execFileSync } from "node:child_process";
 import { npmBuild, npmPack } from "../scripts/npm-pack.ts";
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { assertArchiveMemberPath, evidenceOutputPath } from "./fixtures/evidence-paths.ts";
 import { acceptanceLog, publishEvidence } from "./fixtures/evidence-publication.ts";
 
 const [publicSource, sourceCommit, destination] = process.argv.slice(2);
 assert.match(sourceCommit, /^[a-f0-9]{40}$/);
 const original = process.cwd();
 const runtimeSourceCommit = execFileSync("git", ["log", "-1", "--format=%H", "--", ":(top,glob)*.ts"], { encoding: "utf8" }).trim();
-const out = resolve(destination), source = resolve(publicSource);
-const outside = relative(original, out);
-assert.ok(isAbsolute(outside) || outside === ".." || outside.startsWith("../"), "Use an output directory outside the source tree");
+const out = evidenceOutputPath(original, destination), source = resolve(publicSource);
 mkdirSync(out, { recursive: true });
 const sequentialPath = "docs/sequential-evaluation-evidence.json", decisionPath = "docs/decision-evidence-validation.json", compatibilityPath = "docs/evaluation-compatibility-evidence.json";
 const initialTexts = new Map([sequentialPath, decisionPath, compatibilityPath].map((file) => [file, readFileSync(file, "utf8")]));
@@ -52,7 +51,7 @@ function pack(name: string): { archive: string; sha256: string; files: string[];
   execFileSync("tar", ["-xzf", archive, "-C", extracted]);
   const files = result[0].files.map((file) => file.path), runtime = new Map<string, Buffer>();
   for (const file of files) {
-    assert.ok(!file.startsWith("/") && !file.split("/").includes(".."));
+    assertArchiveMemberPath(file);
     const bytes = readFileSync(join(extracted, "package", file)); assert.deepEqual(bytes, readFileSync(file), file);
     if (file.startsWith("dist/")) runtime.set(file, bytes);
   }
