@@ -1,0 +1,25 @@
+id: pm-rl-dec-toolchain
+title: "Toolchain/pin bump PR fails: pm-ops publish attestation"
+description: Triage stale Dependabot CI failures and land any applicable compatibility fix on main.
+type: Issue
+status: open
+priority: 2
+tags[1]: "gh:unbraind/pm-rl#239"
+created_at: "2026-12-11T21:04:36.351Z"
+updated_at: "2026-12-11T21:10:35.574Z"
+author: codex-agent
+comments[3]{created_at,author,text}:
+  "2026-12-11T21:04:56.930Z",codex-agent,"PR #222: the attestation test “this repository’s own workflows pass the gate” fails on the Node 22 quick shard and Node 26 coverage shard. The standalone release verifier reports the same error: no npm publish invocation was found. CI summary jobs propagate those failures. Class (b), pm-ops compatibility. No changelog drift was reported before the verifier stopped the gate. The branch is conflicting, with no newer Dependabot group PR. Prove the fix on main against the locked toolchain and CLI 2026.12.3, changelog 2026.12.4, and ops 2026.12.4."
+  "2026-12-11T21:07:44.970Z",codex-agent,"The proposed pm-ops verifier refuses the caller for two concrete reasons: the missing optional publication-commit dispatch input and the main-only release-enabled expression. Adapt the caller to the tag continuation contract, retain exact repository and approval checks, and keep the v2026.11.27 pin. That callee still limits every release job to main. The later tag-aware callee verifies bot dispatch and the protected merge SHA."
+  "2026-12-11T21:10:21.493Z",codex-agent,"The linked targeted tests and direct run passed 46/46 on the locked CLI 2026.11.24, changelog 2026.11.20 and ops 2026.11.22. The same 46/46 passed with the proposed CLI 2026.12.3, changelog 2026.12.4 and ops 2026.12.4 installed via npm i --no-save in a disposable copy. Reverting only release.yml in that copy caused five failures, including the original no-publish attestation failure. Restoring it returned all 46 tests to green. Full-suite verification is delegated to CI."
+files[3]{path,scope}:
+  .github/workflows/release.yml,project
+  test/release-approval.test.ts,project
+  test/release-workflow.test.ts,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=2 test/release-approval.test.ts test/release-workflow.test.ts test/verify-release-publish-attestation.test.ts,project,codex-agent,"2026-12-11T21:08:14.440Z",local_mutation,fix/dec-toolchain-triage
+docs[1]{path,scope}:
+  "https://github.com/unbraind/pm-ops/blob/v2026.12.04/templates/release-caller.yml",project
+github_number: 239
+github_url: "https://github.com/unbraind/pm-rl/issues/239"
+body: ""
