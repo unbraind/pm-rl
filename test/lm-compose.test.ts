@@ -8,7 +8,6 @@ import { execFileSync, fork, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { Readable, Writable } from "node:stream";
 import { setTimeout } from "node:timers/promises";
 import { after, test } from "node:test";
 import { composeConfiguration, composeProject } from "../compose.ts";
@@ -16,7 +15,6 @@ import { runRlLoop, resumeRlLoop, rlLoopStatus, type JsonValue } from "../index.
 import { lmCollectBatch, lmConfigurationJson, parseLmLoopConfig, type LmLoopConfig } from "../lm.ts";
 import { parseLoopProgramme, parseLoopConfig } from "../loop.ts";
 import { lmProcessInput, processLmTraining, restoreLmProcessInput, validateLmProcessCheckpoint, verifyLmProcessJob } from "../process-lm.ts";
-import { lmTrainerMain } from "../process-lm-trainer.ts";
 import { executeProcessTrainer, launchTrainer, listProcessJobs, parseProcessAdapter, processJobId, processStaging, readProcessJob, validateProcessCompletion, verifiedProcessPolicy, type ProcessAdapter, type ProcessCompletion, type Resources } from "../process.ts";
 import { configuration, processWorkspace } from "./fixtures/process-workspace.ts";
 
@@ -37,17 +35,26 @@ function inputFor(selected?: ProcessAdapter) {
   const step = { learningRate: cfg.learningRate, evaluationSamples: cfg.evaluationSamples };
   return lmProcessInput(cfg, step, 1, cfg.initial, lmCollectBatch(cfg, 1, cfg.initial), "process-drill");
 }
-/** Capture real stdin/stdout IO without substituting numerical results. */
-async function staged() {
-  const { root } = await processWorkspace(budget); const directory = join(root, "staged"); mkdirSync(directory);
-  const input = inputFor(); const id = processJobId(input, undefined, config().process);
-  let output = "";
-  const sink = new Writable({ write(chunk, _encoding, callback) { output += String(chunk); callback(); } });
-  await lmTrainerMain([process.execPath, fileURLToPath(new URL("../process-lm-trainer.ts", import.meta.url))], new URL("../process-lm-trainer.ts", import.meta.url).href,
-    Readable.from([JSON.stringify({ job: id.toUpperCase(), input })]), sink, directory);
-  assert.equal((JSON.parse(readFileSync(join(directory, "completion.json"), "utf8")) as ProcessCompletion).job, id);
-  writeFileSync(join(directory, "runner.json"), JSON.stringify({ started_at: Date.now() - 5000 }));
-  return { directory, input, id, output, receipt: JSON.parse(readFileSync(join(directory, "completion.json"), "utf8")) as ProcessCompletion<{ digest: string }> };
+/** Launch the trainer with its own lifetime RSS and capture its real protocol output. */
+async function staged(selected?: ProcessAdapter) {
+  const { root } = await processWorkspace(budget);
+  const directory = join(root, "staged");
+  mkdirSync(directory);
+  const input = inputFor(selected);
+  const id = processJobId(input, undefined, selected ?? config().process);
+  const startedAt = Date.now();
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("../process-lm-trainer.ts", import.meta.url))], {
+    cwd: directory,
+    input: JSON.stringify({ job: id.toUpperCase(), input }),
+    encoding: "utf8",
+    timeout: allowance.wall_ms,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const receipt = JSON.parse(readFileSync(join(directory, "completion.json"), "utf8")) as ProcessCompletion<{ digest: string }>;
+  assert.equal(receipt.job, id);
+  writeFileSync(join(directory, "runner.json"), JSON.stringify({ started_at: startedAt }));
+  return { directory, input, id, output: result.stdout, receipt };
 }
 
 test("LM Compose parser declares image, licences, fit, memory, CPU and resource bounds", () => {
@@ -70,12 +77,20 @@ test("LM Compose parser declares image, licences, fit, memory, CPU and resource 
   assert.notEqual(processJobId(input, undefined, selected), processJobId(input, undefined, { ...selected, cpus: 0.5 } as ProcessAdapter));
 });
 
-test("LM real fit publishes canonical tensors and rejects corrupt bytes, memory and token evidence", async () => {
+test("LM real fit publishes canonical tensors and rejects corrupt bytes, memory and token evidence", async (t) => {
+  // Simulate unrelated historical memory use by the controller, without allocating it.
+  const workerUsage = process.resourceUsage();
+  t.mock.method(process, "resourceUsage", () => ({ ...workerUsage, maxRSS: 512 * 1024 }));
   const { directory, input, id, receipt, output } = await staged();
-  assert.equal(JSON.parse(output.trim().split("\n")[1]).type, "complete");
+  const complete = JSON.parse(output.trim().split("\n")[1]);
+  assert.equal(complete.type, "complete");
+  assert.deepEqual(complete.receipt, receipt);
   assert.notEqual(receipt.policy.digest, input.source.digest);
   assert.ok(processLmTraining(input, receipt).parameterDeltaL2 > 0);
   assert.equal(validateProcessCompletion(directory, id, input, allowance).policy.digest, receipt.policy.digest);
+  assert.ok(receipt.peak_memory_bytes! > 0 && receipt.peak_memory_bytes! <= input.lm!.memory_bytes);
+  assert.equal(receipt.usage.tokens, 1152);
+  assert.throws(() => validateProcessCompletion(directory, id, input, { ...allowance, tokens: receipt.usage.tokens - 1 }), { code: "process_limit_exceeded", message: /reserved tokens/u });
   for (const wallMs of [-1, receipt.usage.wall_ms + 1]) {
     const invalid = { ...receipt, training: { ...receipt.training as Record<string, JsonValue>, wall_ms: wallMs } };
     assert.throws(() => processLmTraining(input, invalid), /fit wall/);
@@ -86,6 +101,14 @@ test("LM real fit publishes canonical tensors and rejects corrupt bytes, memory 
   assert.throws(() => validateLmProcessCheckpoint(bytes, receipt, { ...input, lm: { ...input.lm!, config: { ...input.lm!.config, limits: { ...input.lm!.config.limits, maxCheckpointBytes: 1 } } } }));
   assert.throws(() => restoreLmProcessInput({ ...input, source: { digest: imagePlaceholder } }));
   writeFileSync(join(directory, "checkpoint.json"), "corrupt"); assert.throws(() => validateProcessCompletion(directory, id, input, allowance));
+});
+
+test("LM verifier refuses a real fit whose trainer peak RSS exceeds the declared ceiling", async () => {
+  const selected = { ...config().process!, memory_bytes: 16_777_216 };
+  const { directory, input, id, receipt } = await staged(selected);
+  assert.equal(input.lm!.memory_bytes, selected.memory_bytes);
+  assert.ok(receipt.peak_memory_bytes! > selected.memory_bytes);
+  assert.throws(() => validateProcessCompletion(directory, id, input, allowance), { code: "process_limit_exceeded" });
 });
 
 test("LM real child process uses the shared stream and refuses mismatched adapter limits before reserving", async () => {
