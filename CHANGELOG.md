@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Node 26.13.1: 'LM real fit publishes canonical tensors...' fails with process_limit_exceeded (blocks release PR \#242 and main CI Deep) ([pm-rl-github-eecd7460423f-243](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-243.toon))
 - Toolchain/pin bump PR fails: pm-ops publish attestation ([pm-rl-dec-toolchain](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-dec-toolchain.toon))
 
 ### Dependencies
