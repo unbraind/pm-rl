@@ -3,12 +3,17 @@ title: "Node 26.13.1: 'LM real fit publishes canonical tensors...' fails with pr
 description: "GH issue #243: https://github.com/unbraind/pm-rl/issues/243 · author @unbraind · created 2026-12-12T09:51:31Z · updated 2026-12-12T12:33:17Z"
 type: Issue
 pm_format_version: 2
-status: open
+status: closed
 priority: 2
 tags[2]: "gh:unbraind/pm-rl#243","github_author:unbraind"
 created_at: "2026-12-12T09:51:31Z"
-updated_at: "2026-12-12T18:39:51.326Z"
+updated_at: "2026-12-12T19:38:09.558Z"
+closed_at: "2026-12-12T19:38:09.538Z"
+completed_at: "2026-12-12T19:38:09.538Z"
 author: pm-github
+resolution: Implemented and merged in #246 (d9d07af).
+expected_result: The change described by this item is on main.
+actual_result: "Merged in #246 as d9d07af; checks successful at head f47ea1f: CodeQL, Windows npm pack shim, codeql, coverage-merge, coverage-shard (26, 1), coverage-shard (26, 2), coverage-shard (26, 3), coverage-shard (26, 4), quick-shard (22, 1), quick-shard (22, 2), quick-shard (22, 3), release-checks (26), test (22), test (26)."
 comments[5]{created_at,author,text}:
   "2026-12-12T18:32:28.327Z",codex-agent,"Oriented against origin/main and imported #243 using the pinned GitHub importer. The focused uninstrumented row passed on checksum-verified Node 26.13.1 and Node 22.23.4 here. Measuring lifetime peak RSS, current RSS, heap and optimized tokens at the controller and trainer boundaries before changing the test."
   "2026-12-12T18:33:34.214Z",codex-agent,"The old direct-IO fixture reports test-worker lifetime maxRSS. On Node 26.13.1 a V8-covered sample was 225280000 bytes in the worker and 200630272 bytes in the isolated trainer; on Node 22.23.4 it was 216313856 and 196505600 bytes. Every sample optimized 1152 tokens. An unrelated 256 MiB native allocation in the worker reproduced process_limit_exceeded on both majors with receipt peaks of about 483.5 MB (26) and 480.9 MB (22), while V8 heap used stayed near 55 MB. CI logs confirm the same row on 26 and contain no RSS telemetry. Use the actual trainer CLI boundary for the staged fit, preserve its full-process peak RSS and the 256 MiB cap, and test actual trainer evidence against insufficient declarations."
@@ -21,6 +26,7 @@ tests[1]{command,scope,pm_context_mode,workspace_context_mode,provenance{author,
   PM_TEST_DOCKER=off node --test --test-concurrency=2 test/lm-compose.test.ts,project,none,snapshot,codex-agent,"2026-12-12T18:35:06.312Z",local_mutation,fix/node26-lm-limit-243,codex-agent,"2026-12-12T18:39:01.439Z"
 docs[1]{path,scope}:
   docs/lm-adapter.md,project
+close_reason: "Delivered by #246 \"Isolate Compose LM trainer memory accounting in fit tests\" (merged as d9d07af). Checks successful at the PR head f47ea1f: CodeQL, Windows npm pack shim, codeql, coverage-merge, coverage-shard (26, 1), coverage-shard (26, 2), coverage-shard (26, 3), coverage-shard (26, 4), quick-shard (22, 1), quick-shard (22, 2), quick-shard (22, 3), release-checks (26), test (22), test (26)."
 github_close_reason: ""
 github_closed_at: ""
 github_created_at: "2026-12-12T09:51:31Z"
