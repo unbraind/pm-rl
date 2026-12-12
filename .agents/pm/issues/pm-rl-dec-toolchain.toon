@@ -2,12 +2,17 @@ id: pm-rl-dec-toolchain
 title: "Toolchain/pin bump PR fails: pm-ops publish attestation"
 description: Triage stale Dependabot CI failures and land any applicable compatibility fix on main.
 type: Issue
-status: open
+status: closed
 priority: 2
 tags[1]: "gh:unbraind/pm-rl#239"
 created_at: "2026-12-11T21:04:36.351Z"
-updated_at: "2026-12-11T21:10:35.574Z"
+updated_at: "2026-12-11T21:39:36.999Z"
+closed_at: "2026-12-11T21:39:36.969Z"
+completed_at: "2026-12-11T21:39:36.969Z"
 author: codex-agent
+resolution: Implemented and merged in #240 (cec2818).
+expected_result: The change described by this item is on main.
+actual_result: "Merged in #240 as cec2818; checks successful at head a8537d9: CodeQL, Windows npm pack shim, codeql, coverage-merge, coverage-shard (26, 1), coverage-shard (26, 2), coverage-shard (26, 3), coverage-shard (26, 4), quick-shard (22, 1), quick-shard (22, 2), quick-shard (22, 3), release-checks (26), test (22), test (26)."
 comments[3]{created_at,author,text}:
   "2026-12-11T21:04:56.930Z",codex-agent,"PR #222: the attestation test “this repository’s own workflows pass the gate” fails on the Node 22 quick shard and Node 26 coverage shard. The standalone release verifier reports the same error: no npm publish invocation was found. CI summary jobs propagate those failures. Class (b), pm-ops compatibility. No changelog drift was reported before the verifier stopped the gate. The branch is conflicting, with no newer Dependabot group PR. Prove the fix on main against the locked toolchain and CLI 2026.12.3, changelog 2026.12.4, and ops 2026.12.4."
   "2026-12-11T21:07:44.970Z",codex-agent,"The proposed pm-ops verifier refuses the caller for two concrete reasons: the missing optional publication-commit dispatch input and the main-only release-enabled expression. Adapt the caller to the tag continuation contract, retain exact repository and approval checks, and keep the v2026.11.27 pin. That callee still limits every release job to main. The later tag-aware callee verifies bot dispatch and the protected merge SHA."
@@ -20,6 +25,7 @@ tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   node --test --test-concurrency=2 test/release-approval.test.ts test/release-workflow.test.ts test/verify-release-publish-attestation.test.ts,project,codex-agent,"2026-12-11T21:08:14.440Z",local_mutation,fix/dec-toolchain-triage
 docs[1]{path,scope}:
   "https://github.com/unbraind/pm-ops/blob/v2026.12.04/templates/release-caller.yml",project
+close_reason: "Delivered by #240 \"Align release caller with pm-ops continuation attestation\" (merged as cec2818). Checks successful at the PR head a8537d9: CodeQL, Windows npm pack shim, codeql, coverage-merge, coverage-shard (26, 1), coverage-shard (26, 2), coverage-shard (26, 3), coverage-shard (26, 4), quick-shard (22, 1), quick-shard (22, 2), quick-shard (22, 3), release-checks (26), test (22), test (26)."
 github_number: 239
 github_url: "https://github.com/unbraind/pm-rl/issues/239"
 body: ""
