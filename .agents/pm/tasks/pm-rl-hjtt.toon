@@ -1,0 +1,19 @@
+id: pm-rl-hjtt
+title: Move the Daily Release caller to PM Ops 2026.12.12 so unpublished candidates can retire
+description: "Release PR #242 (2026.12.12) was prepared before #246 fixed #243 and cannot merge. retire-unpublished failed twice on 2026-12-12: PM Ops v2026.11.27's reconcile calls gh pr merge --disable-auto with contents: read, so GraphQL refuses disablePullRequestAutoMerge (unbraind/pm-ops#373), even after auto-merge was turned off. PM Ops fixed that in #376 (2026-12-06)."
+type: Task
+pm_format_version: 4
+status: open
+priority: 1
+tags[3]: ci,dependencies,release
+created_at: "2026-12-12T19:49:30.484Z"
+updated_at: "2026-12-12T19:49:30.484Z"
+assignee: orchestrator
+author: orchestrator
+acceptance_criteria: "release.yml pins PM Ops v2026.12.12; PR CI passes; after merge, a retire-unpublished dispatch closes #242 and a plain dispatch prepares a fresh candidate from main."
+deferred_fields[2]{field,reason}:
+  deadline,One-line pin move; release recovery follows the merge
+  estimated_minutes,One-line pin move; release recovery follows the merge
+files[1]{path,scope,note}:
+  .github/workflows/release.yml,project,PM Ops daily-release pin v2026.11.27 -> v2026.12.12
+body: "Pin unbraind/pm-ops daily-release.yml to v2026.12.12 (864aa24), the version pm-brand already runs. Its prepare planner accepts every pm-rl changelog hook: a local run of prepare-release-changelog.ts from v2026.12.12 against this package.json exited 0 with only the expected date pins. Caller permissions already match the workflow's job permissions, and every input pm-rl passes still exists. Dependabot #245 proposes 2026.12.09; this PR goes to 2026.12.12 instead."
