@@ -7,6 +7,11 @@
 - Node 26.13.1: 'LM real fit publishes canonical tensors...' fails with process_limit_exceeded (blocks release PR \#242 and main CI Deep) ([pm-rl-github-eecd7460423f-243](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-243.toon))
 - Toolchain/pin bump PR fails: pm-ops publish attestation ([pm-rl-dec-toolchain](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-dec-toolchain.toon))
 
+### Other
+
+- Move the Daily Release caller to PM Ops 2026.12.12 so unpublished candidates can retire ([pm-rl-hjtt](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-hjtt.toon))
+- Keep changelog:check in the form release preparation writes ([pm-rl-8rzc](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-8rzc.toon))
+
 ### Dependencies
 
 - Bump the pm-toolchain group across 1 directory with 3 updates ([#222](https://github.com/unbraind/pm-rl/pull/222))
