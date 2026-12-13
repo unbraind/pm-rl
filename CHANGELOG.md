@@ -4,6 +4,7 @@
 
 ### Other
 
+- Restore the first npm release tag and changelog section ([pm-rl-first-release-tag-1213](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/chores/pm-rl-first-release-tag-1213.toon))
 - Move the Daily Release caller to PM Ops 2026.12.12 so unpublished candidates can retire ([pm-rl-hjtt](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-hjtt.toon))
 - Keep changelog:check in the form release preparation writes ([pm-rl-8rzc](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-8rzc.toon))
 
