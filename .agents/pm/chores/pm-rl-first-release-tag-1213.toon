@@ -1,0 +1,24 @@
+id: pm-rl-first-release-tag-1213
+title: Restore the first npm release tag and changelog section
+description: Restore the changelog section for the first npm publication from its verified source commit and pin pm-changelog 2026.12.12.
+type: Chore
+status: open
+priority: 2
+tags[1]: "gh:unbraind/pm-cli-companion#437"
+created_at: "2026-12-13T00:31:39.393Z"
+updated_at: "2026-12-13T00:33:20.143Z"
+author: codex-agent
+comments[3]{created_at,author,text}:
+  "2026-12-13T00:31:44.472Z",codex-agent,"Verify the npm publication time, the source commit and the artifact section before creating a tag. Regenerate the changelog and compare every published section against its baseline."
+  "2026-12-13T00:33:15.343Z",codex-agent,"Verified npm publication 2026-10-26T10:44:28.491Z and source commit 120e20e160897cabe47920713e1b87b6647b2e85. The npm artifact and source 2026.7.31 section share SHA-256 6256e26431c2f04c06ecec2f7c2db87dd19e2ad2805b7d0e4adb8f7dcb7be246. The proposed lightweight tag is v2026.07.31."
+  "2026-12-13T00:33:16.886Z",codex-agent,"The restored section matches the artifact byte for byte. Regeneration changes existing tagged sections 2026.12.12, 2026.11.30, 2026.11.19 and 2026.11.14, so the tag stays local. A second generation is byte-identical and changelog:check passes on the generated candidate, which fails the section comparison against main. The focused automation and release workflow tests passed 11/11 through pm and directly, and typecheck and lint passed. The baseline development audit findings are tracked separately in pm-rl-dev-tar-audit-1213."
+files[4]{path,scope}:
+  package-lock.json,project
+  package.json,project
+  test/automation-changelog.test.ts,project
+  test/release-workflow.test.ts,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=2 test/automation-changelog.test.ts test/release-workflow.test.ts,project,codex-agent,"2026-12-13T00:32:23.070Z",local_mutation,fix/restore-first-release-tag-1213
+docs[1]{path,scope,note}:
+  CHANGELOG.md,project,Published section and current release notes
+body: ""
