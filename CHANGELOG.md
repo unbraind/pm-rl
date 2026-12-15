@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.15 - 2026-12-15
+
+### Dependencies
+
+- Bump @types/node ([#255](https://github.com/unbraind/pm-rl/pull/255))
+
 ## 2026.12.14 - 2026-12-14
 
 ### Other
