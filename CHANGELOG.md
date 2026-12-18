@@ -4,6 +4,7 @@
 
 ### Dependencies
 
+- Bump the pm-toolchain group with 3 updates ([#264](https://github.com/unbraind/pm-rl/pull/264))
 - Bump the pm-toolchain group with 2 updates ([#262](https://github.com/unbraind/pm-rl/pull/262))
 
 ## 2026.12.17 - 2026-12-17
