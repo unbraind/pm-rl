@@ -1,0 +1,30 @@
+id: pm-rl-first-release-tag-1213
+title: Restore the first npm release tag and changelog section
+description: Restore the changelog section for the first npm publication from its verified source commit and pin pm-changelog 2026.12.12.
+type: Chore
+status: closed
+priority: 2
+tags[1]: "gh:unbraind/pm-cli-companion#437"
+created_at: "2026-12-13T00:31:39.393Z"
+updated_at: "2026-12-13T01:00:27.062Z"
+closed_at: "2026-12-13T01:00:27.050Z"
+completed_at: "2026-12-13T01:00:27.050Z"
+author: codex-agent
+resolution: Implemented and merged in #251 (0626c87).
+expected_result: The change described by this item is on main.
+actual_result: "Merged in #251 as 0626c87; checks successful at head 3ee7431: CodeQL, Windows npm pack shim, codeql, coverage-merge, coverage-shard (26, 1), coverage-shard (26, 2), coverage-shard (26, 3), coverage-shard (26, 4), quick-shard (22, 1), quick-shard (22, 2), quick-shard (22, 3), release-checks (26), test (22), test (26)."
+comments[3]{created_at,author,text}:
+  "2026-12-13T00:31:44.472Z",codex-agent,"Verify the npm publication time, the source commit and the artifact section before creating a tag. Regenerate the changelog and compare every published section against its baseline."
+  "2026-12-13T00:33:15.343Z",codex-agent,"Verified npm publication 2026-10-26T10:44:28.491Z and source commit 120e20e160897cabe47920713e1b87b6647b2e85. The npm artifact and source 2026.7.31 section share SHA-256 6256e26431c2f04c06ecec2f7c2db87dd19e2ad2805b7d0e4adb8f7dcb7be246. The proposed lightweight tag is v2026.07.31."
+  "2026-12-13T00:33:16.886Z",codex-agent,"The restored section matches the artifact byte for byte. Regeneration changes existing tagged sections 2026.12.12, 2026.11.30, 2026.11.19 and 2026.11.14, so the tag stays local. A second generation is byte-identical and changelog:check passes on the generated candidate, which fails the section comparison against main. The focused automation and release workflow tests passed 11/11 through pm and directly, and typecheck and lint passed. The baseline development audit findings are tracked separately in pm-rl-dev-tar-audit-1213."
+files[4]{path,scope}:
+  package-lock.json,project
+  package.json,project
+  test/automation-changelog.test.ts,project
+  test/release-workflow.test.ts,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=2 test/automation-changelog.test.ts test/release-workflow.test.ts,project,codex-agent,"2026-12-13T00:32:23.070Z",local_mutation,fix/restore-first-release-tag-1213
+docs[1]{path,scope,note}:
+  CHANGELOG.md,project,Published section and current release notes
+close_reason: "Delivered by #251 \"Restore the untagged 2026.7.31 release section (pm-changelog 2026.12.12 + release tag)\" (merged as 0626c87). Checks successful at the PR head 3ee7431: CodeQL, Windows npm pack shim, codeql, coverage-merge, coverage-shard (26, 1), coverage-shard (26, 2), coverage-shard (26, 3), coverage-shard (26, 4), quick-shard (22, 1), quick-shard (22, 2), quick-shard (22, 3), release-checks (26), test (22), test (26)."
+body: ""
