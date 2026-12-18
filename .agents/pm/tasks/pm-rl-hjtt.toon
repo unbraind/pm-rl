@@ -1,0 +1,24 @@
+id: pm-rl-hjtt
+title: Move the Daily Release caller to PM Ops 2026.12.12 so unpublished candidates can retire
+description: "Release PR #242 (2026.12.12) was prepared before #246 fixed #243 and cannot merge. retire-unpublished failed twice on 2026-12-12: PM Ops v2026.11.27's reconcile calls gh pr merge --disable-auto with contents: read, so GraphQL refuses disablePullRequestAutoMerge (unbraind/pm-ops#373), even after auto-merge was turned off. PM Ops fixed that in #376 (2026-12-06)."
+type: Task
+pm_format_version: 4
+status: closed
+priority: 1
+tags[3]: ci,dependencies,release
+created_at: "2026-12-12T19:49:30.484Z"
+updated_at: "2026-12-12T22:41:24.701Z"
+closed_at: "2026-12-12T22:41:24.563Z"
+completed_at: "2026-12-12T22:41:24.563Z"
+author: orchestrator
+acceptance_criteria: "release.yml pins PM Ops v2026.12.12; PR CI passes; after merge, a retire-unpublished dispatch closes #242 and a plain dispatch prepares a fresh candidate from main."
+deferred_fields[2]{field,reason}:
+  deadline,One-line pin move; release recovery follows the merge
+  estimated_minutes,One-line pin move; release recovery follows the merge
+resolution: Implemented and merged in #248 (ef21882).
+expected_result: The change described by this item is on main.
+actual_result: "Merged in #248 as ef21882; checks successful at head 7546967: CodeQL, Windows npm pack shim, codeql, coverage-merge, coverage-shard (26, 1), coverage-shard (26, 2), coverage-shard (26, 3), coverage-shard (26, 4), quick-shard (22, 1), quick-shard (22, 2), quick-shard (22, 3), release-checks (26), test (22), test (26)."
+files[1]{path,scope,note}:
+  .github/workflows/release.yml,project,PM Ops daily-release pin v2026.11.27 -> v2026.12.12
+close_reason: "Delivered by #248 \"Move the Daily Release caller to PM Ops 2026.12.12 so unpublished candidates can retire\" (merged as ef21882). Checks successful at the PR head 7546967: CodeQL, Windows npm pack shim, codeql, coverage-merge, coverage-shard (26, 1), coverage-shard (26, 2), coverage-shard (26, 3), coverage-shard (26, 4), quick-shard (22, 1), quick-shard (22, 2), quick-shard (22, 3), release-checks (26), test (22), test (26)."
+body: "Pin unbraind/pm-ops daily-release.yml to v2026.12.12 (864aa24), the version pm-brand already runs. Its prepare planner accepts every pm-rl changelog hook: a local run of prepare-release-changelog.ts from v2026.12.12 against this package.json exited 0 with only the expected date pins. Caller permissions already match the workflow's job permissions, and every input pm-rl passes still exists. Dependabot #245 proposes 2026.12.09; this PR goes to 2026.12.12 instead."

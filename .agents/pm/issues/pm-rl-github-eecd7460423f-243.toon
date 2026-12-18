@@ -1,0 +1,40 @@
+id: pm-rl-github-eecd7460423f-243
+title: "Node 26.13.1: 'LM real fit publishes canonical tensors...' fails with process_limit_exceeded (blocks release PR #242 and main CI Deep)"
+description: "GH issue #243: https://github.com/unbraind/pm-rl/issues/243 · author @unbraind · created 2026-12-12T09:51:31Z · updated 2026-12-12T12:33:17Z"
+type: Issue
+pm_format_version: 2
+status: closed
+priority: 2
+tags[2]: "gh:unbraind/pm-rl#243","github_author:unbraind"
+created_at: "2026-12-12T09:51:31Z"
+updated_at: "2026-12-12T19:38:09.558Z"
+closed_at: "2026-12-12T19:38:09.538Z"
+completed_at: "2026-12-12T19:38:09.538Z"
+author: pm-github
+resolution: Implemented and merged in #246 (d9d07af).
+expected_result: The change described by this item is on main.
+actual_result: "Merged in #246 as d9d07af; checks successful at head f47ea1f: CodeQL, Windows npm pack shim, codeql, coverage-merge, coverage-shard (26, 1), coverage-shard (26, 2), coverage-shard (26, 3), coverage-shard (26, 4), quick-shard (22, 1), quick-shard (22, 2), quick-shard (22, 3), release-checks (26), test (22), test (26)."
+comments[5]{created_at,author,text}:
+  "2026-12-12T18:32:28.327Z",codex-agent,"Oriented against origin/main and imported #243 using the pinned GitHub importer. The focused uninstrumented row passed on checksum-verified Node 26.13.1 and Node 22.23.4 here. Measuring lifetime peak RSS, current RSS, heap and optimized tokens at the controller and trainer boundaries before changing the test."
+  "2026-12-12T18:33:34.214Z",codex-agent,"The old direct-IO fixture reports test-worker lifetime maxRSS. On Node 26.13.1 a V8-covered sample was 225280000 bytes in the worker and 200630272 bytes in the isolated trainer; on Node 22.23.4 it was 216313856 and 196505600 bytes. Every sample optimized 1152 tokens. An unrelated 256 MiB native allocation in the worker reproduced process_limit_exceeded on both majors with receipt peaks of about 483.5 MB (26) and 480.9 MB (22), while V8 heap used stayed near 55 MB. CI logs confirm the same row on 26 and contain no RSS telemetry. Use the actual trainer CLI boundary for the staged fit, preserve its full-process peak RSS and the 256 MiB cap, and test actual trainer evidence against insufficient declarations."
+  "2026-12-12T18:36:57.190Z",codex-agent,"Behavioral reverts in a disposable copy on Node 26.13.1 with the new assertions retained: reverting only staged to direct in-process trainer IO failed the canonical row with process_limit_exceeded (0/1). Removing only the peak-over-ceiling comparison failed the real low-memory declaration row (0/1, missing expected exception). Bypassing only the reserved-token check failed the canonical row (0/1, missing expected exception). Restoring the functions gave 2/2 passing. The original corrupt byte, missing/zero/over-limit memory and wrong-token checks remain."
+  "2026-12-12T18:39:45.748Z",codex-agent,"Local gates: lm-compose runs on Node 22.23.4 and 26.13.1 both passed 6 with 0 failures and 5 real Docker drills delegated to CI Deep. The pinned linked test also passed with PM context none and a workspace snapshot. Its initial source-workspace run refused that context pairing. Node 26 targeted V8 line, branch and function coverage was 100% in process-lm.ts and process-lm-trainer.ts. Both npm-installed Node and Bun-installed packed trainers verified the same canonical checkpoint and 1152 optimized tokens, with peaks of 172720128 and 158244864 bytes, respectively. Typecheck, test typecheck, lint, trainer import (1/1), release test discovery (2/2), and identity suite (35/35) passed. The shared object database had a pre-existing unapproved identity. An isolated clone of the base passed the same audit with five approved identities."
+  "2026-12-12T18:39:47.798Z",codex-agent,"Scope audit: the only shared-process fit was staged in test/lm-compose.test.ts. The real child and Docker fixture already launch separate processes. The run/status commands consume validated receipts, and JSON and TOON use their existing projections. No additional affected component was found. Hosted PR checks will be followed on the pushed head for at most 30 minutes. CI Deep on main supplies Docker and the full npm/Bun release gates."
+files[1]{path,scope}:
+  test/lm-compose.test.ts,project
+tests[1]{command,scope,pm_context_mode,workspace_context_mode,provenance{author,created_at,source_kind,source_ref},updated_by,updated_at}:
+  PM_TEST_DOCKER=off node --test --test-concurrency=2 test/lm-compose.test.ts,project,none,snapshot,codex-agent,"2026-12-12T18:35:06.312Z",local_mutation,fix/node26-lm-limit-243,codex-agent,"2026-12-12T18:39:01.439Z"
+docs[1]{path,scope}:
+  docs/lm-adapter.md,project
+close_reason: "Delivered by #246 \"Isolate Compose LM trainer memory accounting in fit tests\" (merged as d9d07af). Checks successful at the PR head f47ea1f: CodeQL, Windows npm pack shim, codeql, coverage-merge, coverage-shard (26, 1), coverage-shard (26, 2), coverage-shard (26, 3), coverage-shard (26, 4), quick-shard (22, 1), quick-shard (22, 2), quick-shard (22, 3), release-checks (26), test (22), test (26)."
+github_close_reason: ""
+github_closed_at: ""
+github_created_at: "2026-12-12T09:51:31Z"
+github_link_only: false
+github_number: 243
+github_release: ""
+github_state: open
+github_state_reason: unspecified
+github_updated_at: "2026-12-12T12:33:17Z"
+github_url: "https://github.com/unbraind/pm-rl/issues/243"
+body: "## Failure\n`test/lm-compose.test.ts:73` \"LM real fit publishes canonical tensors and rejects corrupt bytes, memory and token evidence\" fails deterministically on Node v26.13.1:\n\n```\nError [PmCliError]: LM memory or token use exceeds its declaration.\n  code: 'process_limit_exceeded'\n```\n\n- Release PR #242 (v2026.12.12): CI `coverage-shard (26, 2)` and `test (26)` fail, the same on attempts 1-3 (run 48956918543).\n- main: CI Deep `deep Docker (26)` (run 48904909058, 2026-12-12 00:19Z) fails the same test. Node 22 passes.\n\n## Expected\nThe real fit stays within its declared memory and token limits on every supported Node major. If Node 26's baseline memory rose, measure it and fix the declaration or the measurement (for example, account for the runtime baseline or use the right RSS/heap signal), with evidence. The test must keep refusing genuinely exceeded limits."

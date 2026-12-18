@@ -1,0 +1,11 @@
+id: pm-rl-dev-tar-audit-1213
+title: Review npm audit findings in the development toolchain
+description: npm ci and npm audit report two high-severity dependency entries through the development-only pm CLI and tar dependency chain. npm audit --omit=dev reports zero findings. Confirm affected locked versions and update the development toolchain through its own change.
+type: Task
+status: open
+priority: 2
+tags[2]: dependencies,follow-up
+created_at: "2026-12-13T00:33:03.935Z"
+updated_at: "2026-12-13T00:33:03.935Z"
+author: codex-agent
+body: ""

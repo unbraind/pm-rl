@@ -232,7 +232,9 @@ absent. Frozen weights are restored without repeating pretraining.
 The completion receipt binds canonical checkpoint bytes, source policy,
 training/dataset identities, losses, parameter delta and real tensors. It reports
 actual optimizer steps, fit CPU milliseconds, target tokens optimized across
-those steps, peak resident memory, wall milliseconds and checkpoint bytes.
+those steps, wall milliseconds and checkpoint bytes. `peak_memory_bytes` is
+the trainer process's lifetime peak resident set size, including its Node
+runtime and startup. The controller checks that peak against `memory_bytes`.
 The controller additionally measures startup-through-completion wall time and
 all retained staging bytes. Surrogate diagnostic passes are included in CPU and
 wall use; `tokens` counts optimized collected target tokens. Bootstrap and
@@ -256,11 +258,11 @@ retained staging occupied 89,057 / 92,509 bytes. These are synthetic rotate-task
 results over an adaptive validation set, with the same numerical model as the
 in-process adapter, and do not establish broad language capability.
 
-`test/lm-compose.test.ts` exercises the same trainer through real stdin/stdout
-and Docker Compose. Its Docker availability gate is identical to the existing
-Compose suite: skip only when `docker compose version` fails; a failed daemon,
-build or drill with an available CLI is a failure. All authored sources retain
-the existing exact 100/100/100/100 coverage thresholds.
+`test/lm-compose.test.ts` exercises the trainer entrypoint in a separate process
+over stdin/stdout and through Docker Compose. The quick CI tier sets
+`PM_TEST_DOCKER=off` to skip real Docker drills. CI Deep requires Docker
+Compose, and a failed daemon, build or drill fails that job. All authored
+sources retain the existing exact 100/100/100/100 coverage thresholds.
 
 
 Real-container drills retained attributable evidence:
