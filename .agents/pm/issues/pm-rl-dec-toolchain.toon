@@ -6,15 +6,16 @@ status: closed
 priority: 2
 tags[1]: "gh:unbraind/pm-rl#239"
 created_at: "2026-12-11T21:04:36.351Z"
-updated_at: "2026-12-11T21:39:36.999Z"
-closed_at: "2026-12-11T21:39:36.969Z"
+updated_at: "2026-12-19T06:29:22.352Z"
+closed_at: "2026-12-11T21:35:11Z"
 completed_at: "2026-12-11T21:39:36.969Z"
 author: codex-agent
 resolution: Implemented and merged in #240 (cec2818).
 expected_result: The change described by this item is on main.
 actual_result: "Merged in #240 as cec2818; checks successful at head a8537d9: CodeQL, Windows npm pack shim, codeql, coverage-merge, coverage-shard (26, 1), coverage-shard (26, 2), coverage-shard (26, 3), coverage-shard (26, 4), quick-shard (22, 1), quick-shard (22, 2), quick-shard (22, 3), release-checks (26), test (22), test (26)."
-comments[3]{created_at,author,text}:
+comments[4]{created_at,author,text}:
   "2026-12-11T21:04:56.930Z",codex-agent,"PR #222: the attestation test “this repository’s own workflows pass the gate” fails on the Node 22 quick shard and Node 26 coverage shard. The standalone release verifier reports the same error: no npm publish invocation was found. CI summary jobs propagate those failures. Class (b), pm-ops compatibility. No changelog drift was reported before the verifier stopped the gate. The branch is conflicting, with no newer Dependabot group PR. Prove the fix on main against the locked toolchain and CLI 2026.12.3, changelog 2026.12.4, and ops 2026.12.4."
+  "2026-12-11T21:06:08Z","coderabbitai[bot]","<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated issue plan by CodeRabbit -->\n<details>\n<summary>🔗 Related PRs</summary>\n<dl>\n<dd>\n<br>\n\nunbraind/pm-rl#178 - ci: finish reusable release caller cleanup [closed]\n</dd>\n</dl>\n</details>\n\n---\n<details>\n<summary>📝 Issue Planner</summary>\n<dl>\n<dd>\n<br>\n\n<sub>Check the box below or use the `@coderabbitai plan` command to generate an implementation plan and prompts that you can use with your favorite coding assistant.</sub>\n\n- [ ] <!-- {\"checkboxId\":\"8d4f2b9c-3e1a-4f7c-a9b2-d5e8f1c4a7b9\"} --> Create Plan\n</dd>\n</dl>\n</details>\n\n\n---\n<details>\n<summary> 🧪 Issue enrichment is currently in open beta.</summary>\n<dl>\n<dd>\n<br>\n\n\nYou can configure auto-planning by selecting labels in the issue_enrichment configuration.\n\nTo disable automatic issue enrichment, add the following to your `.coderabbit.yaml`:\n```yaml\nissue_enrichment:\n  auto_enrich:\n    enabled: false\n```\n</dd>\n</dl>\n</details>\n\n💬 Have feedback or questions? Drop into our [discord](https://discord.gg/coderabbit)!\n\n<!-- pm-github:comment:7634941058 -->"
   "2026-12-11T21:07:44.970Z",codex-agent,"The proposed pm-ops verifier refuses the caller for two concrete reasons: the missing optional publication-commit dispatch input and the main-only release-enabled expression. Adapt the caller to the tag continuation contract, retain exact repository and approval checks, and keep the v2026.11.27 pin. That callee still limits every release job to main. The later tag-aware callee verifies bot dispatch and the protected merge SHA."
   "2026-12-11T21:10:21.493Z",codex-agent,"The linked targeted tests and direct run passed 46/46 on the locked CLI 2026.11.24, changelog 2026.11.20 and ops 2026.11.22. The same 46/46 passed with the proposed CLI 2026.12.3, changelog 2026.12.4 and ops 2026.12.4 installed via npm i --no-save in a disposable copy. Reverting only release.yml in that copy caused five failures, including the original no-publish attestation failure. Restoring it returned all 46 tests to green. Full-suite verification is delegated to CI."
 files[3]{path,scope}:
@@ -26,6 +27,14 @@ tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
 docs[1]{path,scope}:
   "https://github.com/unbraind/pm-ops/blob/v2026.12.04/templates/release-caller.yml",project
 close_reason: "Delivered by #240 \"Align release caller with pm-ops continuation attestation\" (merged as cec2818). Checks successful at the PR head a8537d9: CodeQL, Windows npm pack shim, codeql, coverage-merge, coverage-shard (26, 1), coverage-shard (26, 2), coverage-shard (26, 3), coverage-shard (26, 4), quick-shard (22, 1), quick-shard (22, 2), quick-shard (22, 3), release-checks (26), test (22), test (26)."
+github_close_reason: "Closed on GitHub as completed on 2026-12-11T21:35:11Z; closing PR https://github.com/unbraind/pm-rl/pull/240 (\"Align release caller with pm-ops continuation attestation\")"
+github_closed_at: "2026-12-11T21:35:11Z"
+github_created_at: "2026-12-11T21:04:16Z"
+github_link_only: false
 github_number: 239
+github_release: v2026.12.12
+github_state: closed
+github_state_reason: completed
+github_updated_at: "2026-12-11T21:35:11Z"
 github_url: "https://github.com/unbraind/pm-rl/issues/239"
 body: ""
