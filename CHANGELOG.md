@@ -1,14 +1,26 @@
 # Changelog
 
-## Unreleased
+## 2026.12.22 - 2026-12-22
 
 ### Fixed
 
 - Accept the pinned release day in the changelog script tests ([pm-rl-release-date-pin-test](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-release-date-pin-test.toon))
+- README still says the published package is unreleased ([pm-rl-published-readme-235](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-published-readme-235.toon))
+- Port packed evidence host launchers and output path checks to Windows ([pm-rl-muhi](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-muhi.toon))
+- Handle the Windows npm pack shim in other acceptance and evidence scripts ([pm-rl-github-eecd7460423f-218](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-218.toon))
+- Unmet spec criteria: leaderboard proof for incomplete tracker reads ([pm-rl-github-eecd7460423f-203](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-203.toon))
+- Make the packed LM CLI proof budget follow the test profile ([pm-rl-github-eecd7460423f-202](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-202.toon))
+- Follow-up to \#153: write limit for generated plan and look IDs, portable replay digest paths ([pm-rl-github-eecd7460423f-168](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-168.toon))
+- Follow-up to \#148: reject a transfer replay receipt with no evaluations ([pm-rl-github-eecd7460423f-167](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-167.toon))
 
 ### Removed
 
 - Remove the five-line clones that jscpd 5.4.4 now counts ([pm-rl-zozm](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-zozm.toon))
+
+### Closed
+
+- Closed: Daily gated issue sync is failing ([pm-rl-github-eecd7460423f-210](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-210.toon))
+- Closed: Release timeout retains an approval warning after CI was successfully approved ([pm-rl-github-eecd7460423f-140](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-github-eecd7460423f-140.toon))
 
 ### Dependencies
 
