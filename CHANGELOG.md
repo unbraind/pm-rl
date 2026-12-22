@@ -2,13 +2,18 @@
 
 ## Unreleased
 
+### Fixed
+
+- Accept the pinned release day in the changelog script tests ([pm-rl-release-date-pin-test](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-release-date-pin-test.toon))
+
 ### Removed
 
 - Remove the five-line clones that jscpd 5.4.4 now counts ([pm-rl-zozm](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-zozm.toon))
 
 ### Dependencies
 
-- Bump the dependencies group across 1 directory with 4 updates
+- Bump the dependencies group across 1 directory with 4 updates ([#272](https://github.com/unbraind/pm-rl/pull/272))
+- Bump pm-ops ([#274](https://github.com/unbraind/pm-rl/pull/274))
 
 ## 2026.12.21 - 2026-12-21
 
