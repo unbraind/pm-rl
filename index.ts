@@ -4039,6 +4039,14 @@ function generationCost(programme: LoopProgramme): number {
     : programme.config.samplesPerGeneration;
 }
 
+/** Close an inspection whose generation may still run: an exhausted budget stops the loop, otherwise the generation is reported pending with its evidence. */
+function budgetStopOrPending(programme: LoopProgramme, config: LoopProgramme["config"], chain: LoopChain, pending: GenerationPending): GenerationInspection {
+  if (chain.consumed + generationCost(programme) > config.budget) {
+    return { kind: "budget_stop" };
+  }
+  return { kind: "pending", pending };
+}
+
 /** Read one generation's persisted Run and Generation items, either of which may be absent. */
 async function findGenerationItems(client: PmClient, id: string, generation: number): Promise<{ run: GetResult | null; item: GetResult | null }> {
   const run = await readCompleteLoopItem(client, `${id}-g${generation}-collect`).then((result) => result, (error: unknown) => isItemNotFound(error) ? null : Promise.reject(error));
@@ -4114,10 +4122,7 @@ async function inspectBanditGeneration(client: PmClient, programme: LoopProgramm
     return { kind: "pending", pending: { generation, run: String(run.item.id), item: null, banditReceipt: receipt,
       collection: [], heldOut: [], lmObservations: [], events } };
   }
-  if (chain.consumed + generationCost(programme) > config.budget) {
-    return { kind: "budget_stop" };
-  }
-  return { kind: "pending", pending: { generation, run: null, item: null, banditReceipt: receipt, collection: [], heldOut: [], lmObservations: [], events: [] } };
+  return budgetStopOrPending(programme, config, chain, { generation, run: null, item: null, banditReceipt: receipt, collection: [], heldOut: [], lmObservations: [], events: [] });
 }
 
 /**
@@ -4171,10 +4176,7 @@ async function inspectLmGeneration(pmRoot: string, client: PmClient, programme: 
     return inspectCandidateVerdict(client, programme, request, chain, generation, String(run!.item.id), item, verified,
       { generation, run: String(run!.item.id), item: String(item.item.id), receipt: verified, banditReceipt: null, collection: [], heldOut: [], lmObservations: observations, events });
   }
-  if (chain.consumed + generationCost(programme) > config.budget) {
-    return { kind: "budget_stop" };
-  }
-  return { kind: "pending", pending: { generation, run: run === null ? null : String(run.item.id), item: null, banditReceipt: null, collection: [], heldOut: [], lmObservations: observations, events } };
+  return budgetStopOrPending(programme, config, chain, { generation, run: run === null ? null : String(run.item.id), item: null, banditReceipt: null, collection: [], heldOut: [], lmObservations: observations, events });
 }
 
 /** Inspect one decision-model generation's persisted state against its persisted evidence. */
@@ -4225,10 +4227,7 @@ async function inspectSystemOneGeneration(client: PmClient, programme: LoopProgr
       fail(`Loop ${request.id} generation ${generation} closed its collection run with an incomplete decision batch.`, "loop_generation_drift", EXIT_CODE.CONFLICT);
     }
   }
-  if (chain.consumed + generationCost(programme) > config.budget) {
-    return { kind: "budget_stop" };
-  }
-  return { kind: "pending", pending: { generation, run: run === null ? null : String(run.item.id), item: null, banditReceipt: null, collection, heldOut, lmObservations: [], events } };
+  return budgetStopOrPending(programme, config, chain, { generation, run: run === null ? null : String(run.item.id), item: null, banditReceipt: null, collection, heldOut, lmObservations: [], events });
 }
 
 /** Refuse non-prefix, foreign-example or rewritten decision evidence before appending queries. */

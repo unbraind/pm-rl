@@ -212,11 +212,16 @@ export function buildTrackerDataset(directories: readonly string[], output: stri
   const record = { format: "pm-rl/tracker-dataset/1" as const, task: options.task ?? "terminal-disposition", seed, sources, omitted_sources, splits, ...(calibration === undefined ? {} : { calibration }) };
   const manifest = { ...record, digest: hashJson(record as unknown as JsonValue) };
   const files = TRACKER_SPLITS.map((split) => ({ name: `${split}.json`, text: encodeBoundedJson(data[split]) }));
+  writeDatasetBundle(output, files, manifest, "dataset.json");
+  return manifest;
+}
+
+/** Write one dataset bundle: each content file, then the manifest, both created exclusively so a rebuild never overwrites an earlier bundle. */
+export function writeDatasetBundle(output: string, files: readonly { readonly name: string; readonly text: string }[], manifest: unknown, manifestName: string): void {
   const manifestText = encodeBoundedJson(manifest, undefined, 2);
   mkdirSync(statePath(output), { recursive: true });
   for (const file of files) writeFileSync(statePath(output, file.name), file.text, { flag: "wx" });
-  writeFileSync(statePath(output, "dataset.json"), manifestText, { flag: "wx" });
-  return manifest;
+  writeFileSync(statePath(output, manifestName), manifestText, { flag: "wx" });
 }
 
 /** Verify a dataset manifest without opening held-out or final-test compartments. */

@@ -45,9 +45,7 @@ export function verifyTrackerLoopCorpus(programme: Readonly<Record<string, unkno
   const rows = record["rows"] as CorpusRow[];
   if (rows.length > 10_000 || rows.some((row) => row === null || typeof row !== "object" || !/^[a-f0-9]{64}$/.test(row.item) || !/^[a-f0-9]{64}$/.test(row.content) || !Number.isInteger(row.length) || row.length < 1 || row.length > 256 || typeof row.closed !== "boolean")) corpusRefusal("corpus_invalid_seal");
   if (rows.some((row) => record["format"] === "pm-rl/tracker-loop-corpus/2" ? !Array.isArray(row.features) || row.features.length !== 64 || row.features.some((value) => typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > 1) : row.features !== undefined)) corpusRefusal("corpus_invalid_seal");
-  if (new Set(rows.map((row) => row.item)).size !== rows.length) corpusRefusal("corpus_duplicate_item");
-  const snapshot = hashJson(rows as unknown as JsonValue);
-  if (record["snapshot"] !== snapshot) corpusRefusal("corpus_snapshot_drift");
+  const snapshot = sealedSnapshot(record, rows);
   const expected = corpusDatasets(rows, snapshot);
   if (["training", "evaluation", "environment"].some((key) => programme[key] === undefined)) corpusRefusal("corpus_dataset_drift");
   if (hashJson(programme["training"] as JsonValue) !== hashJson(expected.training) || hashJson(programme["evaluation"] as JsonValue) !== hashJson(expected.evaluation) || hashJson(programme["environment"] as JsonValue) !== hashJson({ name: "Tracker snapshot closed-status recognition", version: snapshot })) corpusRefusal("corpus_dataset_drift");
@@ -141,14 +139,19 @@ function intakeDatasets(rows: readonly IntakeRow[], snapshot: string): { trainin
   return { training: examples(false), evaluation: examples(true) };
 }
 
+/** Reject duplicate items and a stale snapshot seal; the returned snapshot is the one the datasets must hash to. */
+function sealedSnapshot(record: Readonly<Record<string, unknown>>, rows: readonly { readonly item: string }[]): string {
+  if (new Set(rows.map((row) => row.item)).size !== rows.length) corpusRefusal("corpus_duplicate_item");
+  const snapshot = hashJson(rows as unknown as JsonValue);
+  if (record["snapshot"] !== snapshot) corpusRefusal("corpus_snapshot_drift");
+  return snapshot;
+}
 /** Reject altered objective, projections, partition, heuristic actions or reconstructed datasets before collection. */
 function verifyIntakeCorpus(programme: Readonly<Record<string, unknown>>, record: Readonly<Record<string, unknown>>): void {
   if (programme["objective"] !== "intake-issue-balanced-v1" || !Array.isArray(record["rows"])) corpusRefusal("intake_invalid_seal");
   const rows = record["rows"] as IntakeRow[];
   if (rows.length > 10_000 || rows.some((row) => row === null || typeof row !== "object" || !/^[a-f0-9]{64}$/.test(row.item) || !/^[a-f0-9]{64}$/.test(row.content) || !Number.isInteger(row.length) || row.length < 1 || row.length > 256 || typeof row.label !== "boolean" || ![0, 1].includes(row.heuristic) || !Array.isArray(row.features) || row.features.length !== 64 || row.features.some((value) => typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > 1))) corpusRefusal("intake_invalid_seal");
-  if (new Set(rows.map((row) => row.item)).size !== rows.length) corpusRefusal("corpus_duplicate_item");
-  const snapshot = hashJson(rows as unknown as JsonValue);
-  if (record["snapshot"] !== snapshot) corpusRefusal("corpus_snapshot_drift");
+  const snapshot = sealedSnapshot(record, rows);
   const datasets = intakeDatasets(rows, snapshot);
   for (const key of ["training", "evaluation"] as const) {
     const partition = rows.filter((row) => corpusHeldOut(row.length) === (key === "evaluation"));
