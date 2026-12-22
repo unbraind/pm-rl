@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Removed
+
+- Remove the five-line clones that jscpd 5.4.4 now counts ([pm-rl-zozm](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-zozm.toon))
+
 ### Dependencies
 
 - Bump the dependencies group across 1 directory with 4 updates
