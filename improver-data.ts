@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { buildTrackerDataset, committedTrackerStatusRegistry, historyBlobs, trackerTreePaths, type TrackerBuildOptions } from "./dataset.ts";
+import { buildTrackerDataset, committedTrackerStatusRegistry, historyBlobs, trackerTreePaths, writeDatasetBundle, type TrackerBuildOptions } from "./dataset.ts";
 import { isTerminalStatus } from "@unbrained/pm-cli/sdk/runtime";
 import { hashJson, type JsonValue } from "./index.ts";
-import { validateHistoryPrefix, type HistoryPrefix } from "./prefix-data.ts";
+import { prefixAuthorCount, prefixEventLabels, pushWordHashes, validateHistoryPrefix, type HistoryPrefix } from "./prefix-data.ts";
 
 import { IMPROVER_ROLES, IMPROVER_MAX_TASKS } from "./improver-limits.ts";
 export { IMPROVER_ROLES, IMPROVER_MAX_TASKS } from "./improver-limits.ts";
@@ -56,12 +56,12 @@ export function historyBeforePrediction(events: readonly HistoryEvent[], timesta
     if (["status", "tags", "assignee", "files", "docs", "tests", "comments", "description", "title"].includes(field)) fields.push(field);
     if (["title", "description"].includes(field) && patch.op !== "remove" && !seen.has(field)) {
       seen.add(field);
-      for (const word of String(patch.value).toLowerCase().match(/[a-z][a-z0-9]{1,31}/g) ?? []) words.push(Number.parseInt(hashJson(word).slice(0, 8), 16));
+      pushWordHashes(patch.value, words);
     }
   }
-  const prefix: HistoryPrefix = { events: visible.slice(-512).map((event) => ["create", "update", "claim", "release", "comment", "comment_add"].includes(event.op!) ? event.op! : "other"),
+  const prefix: HistoryPrefix = { events: prefixEventLabels(visible, ["create", "update", "claim", "release", "comment", "comment_add"]),
     fields: fields.slice(-2048), words: words.slice(0, 512), elapsed_ms: Date.parse(visible.at(-1)!.ts!) - Date.parse(visible[0].ts!),
-    authors: new Set(visible.map((event) => event.author).filter((author) => author !== undefined)).size };
+    authors: prefixAuthorCount(visible) };
   validateHistoryPrefix(prefix);
   return prefix;
 }
@@ -139,10 +139,7 @@ export function buildImproverDataset(directories: readonly string[], output: str
   const record = { format: "pm-rl/improver-dataset/1" as const, seed, sources, splits: identities, omitted };
   const manifest = { ...record, digest: hashJson(record as unknown as JsonValue) };
   const files = IMPROVER_ROLES.flatMap((role) => planImproverRoleFiles(role, splits[role]));
-  const manifestText = encodeBoundedJson(manifest, undefined, 2);
-  mkdirSync(statePath(output), { recursive: true });
-  for (const file of files) writeFileSync(statePath(output, file.name), file.text, { flag: "wx" });
-  writeFileSync(statePath(output, "improver-dataset.json"), manifestText, { flag: "wx" });
+  writeDatasetBundle(output, files, manifest, "improver-dataset.json");
   return manifest;
 }
 

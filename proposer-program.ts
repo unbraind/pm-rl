@@ -54,11 +54,14 @@ function expression(value: unknown, depth: number): ProposalExpression {
   }
   return { op: choice(fields(value, ["op"]).op, ["rate", "novelty", "zero"]) };
 }
+/** Parse the feature, order and curriculum that a program and each emitted instruction share. */
+function selectionFields(row: Record<string, unknown>): Pick<ProposalCode, "feature" | "order" | "curriculum"> {
+  return { feature: choice(row.feature, ["inherit", "events", "words", "timing"]), order: integer(row.order, 1, 3) as 1 | 2 | 3, curriculum: choice(row.curriculum, ["seeded", "reverse", "balanced"]) };
+}
 /** Normalize the executable grammar through the same parser used for emitted artifacts. */
 export function parseProposalCode(value: unknown): ProposalCode {
   const row = fields(value, ["score", "select", "feature", "order", "curriculum"]);
-  return { score: expression(row.score, 1), select: choice(row.select, ["cycle", "rank"]), feature: choice(row.feature, ["inherit", "events", "words", "timing"]),
-    order: integer(row.order, 1, 3) as 1 | 2 | 3, curriculum: choice(row.curriculum, ["seeded", "reverse", "balanced"]) };
+  return { score: expression(row.score, 1), select: choice(row.select, ["cycle", "rank"]), ...selectionFields(row) };
 }
 /** Address only canonical schema output, making JSON key order and CRLF irrelevant. */
 export function proposerArtifact(code: ProposalCode, generation = 1, parent: string | null = null): ProposerProgram {
@@ -118,7 +121,7 @@ export function verifyProposalExecution(value: unknown, invocation: ProposalInvo
 /** Apply the emitted-instruction schema to public callers and process output alike. */
 export function parseProposalInstruction(value: unknown): ProposalInstruction {
   const row = fields(value, ["arm", "feature", "order", "curriculum"]);
-  return { arm: integer(row.arm, 0, 7), feature: choice(row.feature, ["inherit", "events", "words", "timing"]), order: integer(row.order, 1, 3) as 1 | 2 | 3, curriculum: choice(row.curriculum, ["seeded", "reverse", "balanced"]) };
+  return { arm: integer(row.arm, 0, 7), ...selectionFields(row) };
 }
 /** Mutate executable structure from development success counts, never outer evaluation feedback. */
 export function mutateProposer(value: ProposalInvocation): ProposerProgram {

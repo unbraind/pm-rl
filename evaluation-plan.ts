@@ -139,12 +139,15 @@ export function parseEvaluationEvidence(value: unknown): EvaluationEvidence {
 export function evaluationInputDigest(item: GetResult["item"], comparison?: string): string {
   const spec = item.type === "Generation" ? extractGenerationSpec(String(item.body), "Evaluation input") : null;
   const generation = spec === null ? String(item.body) : { provenance: generationProvenance(spec), ...(spec.evaluation_evidence !== undefined && spec.evaluation_evidence.comparison !== comparison ? { upstream_evidence: spec.evaluation_evidence } : {}) };
-  return hashJson({ id: item.id, type: String(item.type), body: generation as unknown as JsonValue, version: String(item.affected_version), created_at: String(item.created_at), ...evaluationBirthIdentity(item),
-    ...(item.type === "Run" ? { environment: item.environment ?? null, policy: item.component ?? null, metrics: readSeries((item.notes ?? []).map((note) => note.text)).events as unknown as JsonValue } : {}) });
+  return hashDecisionIdentity(item, generation as unknown as JsonValue);
 }
 /** Fingerprint an immutable SDK snapshot without projecting mutable records under a later comparison. */
 export function decisionSnapshotDigest(item: Pick<GetResult["item"], "id" | "type" | "body" | "affected_version" | "created_at" | "component" | "environment" | "notes">): string {
-  return hashJson({ id: item.id, type: String(item.type), body: String(item.body), version: String(item.affected_version), created_at: String(item.created_at), ...evaluationBirthIdentity(item),
+  return hashDecisionIdentity(item, String(item.body));
+}
+/** Hash the identity and Run bookkeeping every decision digest binds, around the caller's body projection. */
+function hashDecisionIdentity(item: Pick<GetResult["item"], "id" | "type" | "body" | "affected_version" | "created_at" | "component" | "environment" | "notes">, body: JsonValue): string {
+  return hashJson({ id: item.id, type: String(item.type), body, version: String(item.affected_version), created_at: String(item.created_at), ...evaluationBirthIdentity(item),
     ...(item.type === "Run" ? { environment: item.environment ?? null, policy: item.component ?? null, metrics: readSeries((item.notes ?? []).map((note) => note.text)).events as unknown as JsonValue } : {}) });
 }
 /** Seal precisely the records read by this execution, including history-only collection sources. */

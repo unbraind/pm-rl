@@ -179,8 +179,8 @@
   },
   "homepage": "https://pm-cli.unbrained.dev/packages/pm-rl",
   "devDependencies": {
-    "@babel/core": "8.1.7",
-    "@babel/eslint-parser": "8.1.7",
+    "@babel/core": "8.1.8",
+    "@babel/eslint-parser": "8.1.8",
     "@babel/plugin-syntax-typescript": "8.1.5",
     "@toon-format/toon": "4.4.0",
     "@types/node": "26.6.12",
@@ -189,10 +189,10 @@
     "eslint": "10.17.0",
     "jiti": "2.7.0",
     "js-tiktoken": "^1.0.21",
-    "jscpd": "5.4.3",
+    "jscpd": "5.4.4",
     "pm-changelog": "2026.12.18",
     "pm-ops": "2026.12.19",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "yaml": "2.9.1"
   },
   "peerDependencies": {

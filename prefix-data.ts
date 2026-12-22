@@ -62,18 +62,36 @@ export function projectHistoryPrefix(history: string, repo: string, commit: stri
     if (patch.op === "remove") continue;
     if ((field === "title" && !titleSeen) || (field === "description" && !descriptionSeen)) {
       if (field === "title") titleSeen = true; else descriptionSeen = true;
-      for (const word of String(patch.value).toLowerCase().match(/[a-z][a-z0-9]{1,31}/g) ?? []) words.push(Number.parseInt(hashJson(word).slice(0, 8), 16));
+      pushWordHashes(patch.value, words);
     }
   }
   const prefix: HistoryPrefix = {
-    events: visible.slice(-512).map((event) => ["create", "update", "claim", "release", "comment", "comment_add", "files_add", "docs_add", "test_add"].includes(event.op ?? "") ? event.op! : "other"),
+    events: prefixEventLabels(visible, ["create", "update", "claim", "release", "comment", "comment_add", "files_add", "docs_add", "test_add"]),
     fields: fields.slice(-2048), words: words.slice(0, 512), elapsed_ms: now - first,
-    authors: new Set(visible.map((event) => event.author).filter((author) => author !== undefined)).size,
+    authors: prefixAuthorCount(visible),
   };
   return { example: { id, repo, commit, prefix: lifecycle, label: "fast", history: prefix },
     remaining_ms: end - now, next_lifecycle: states.find((state) => state.index > cut)!.status,
     reopened: String(states.some((state) => state.index > terminal.index && state.status === "open")),
     item_type: String(events.flatMap((event) => event.patch ?? []).find((patch) => patch.path === "/metadata/type")?.value ?? "unknown") };
+}
+
+/** The two event fields the prefix projections read: the operation label and the author identity. */
+export interface PrefixEvent { readonly op?: string; readonly author?: string }
+
+/** Label the last 512 visible operations, collapsing any operation outside `known` to "other". */
+export function prefixEventLabels(visible: readonly PrefixEvent[], known: readonly string[]): readonly string[] {
+  return visible.slice(-512).map((event) => { const op = event.op; return op !== undefined && known.includes(op) ? op : "other"; });
+}
+
+/** Count distinct authors without retaining their identities. */
+export function prefixAuthorCount(visible: readonly PrefixEvent[]): number {
+  return new Set(visible.map((event) => event.author).filter((author) => author !== undefined)).size;
+}
+
+/** Hash each lower-case word of a patched value into the bounded word feature. */
+export function pushWordHashes(value: unknown, words: number[]): void {
+  for (const word of String(value).toLowerCase().match(/[a-z][a-z0-9]{1,31}/g) ?? []) words.push(Number.parseInt(hashJson(word).slice(0, 8), 16));
 }
 
 /** Freeze a median boundary and measure four predeclared targets using the fit compartment alone. */

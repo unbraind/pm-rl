@@ -1,0 +1,31 @@
+id: pm-rl-zozm
+title: Remove the five-line clones that jscpd 5.4.4 now counts
+description: ""
+type: Task
+status: closed
+priority: 2
+tags[1]: "gh:unbraind/pm-rl#272"
+created_at: "2026-12-22T12:18:35.374Z"
+updated_at: "2026-12-22T12:28:36.230Z"
+closed_at: "2026-12-22T12:28:36.158Z"
+completed_at: "2026-12-22T12:28:36.158Z"
+author: pi-glm
+resolution: Shared helpers replace the clones; no threshold or ignore was changed.
+expected_result: The duplicates gate passes with jscpd 5.4.4.
+actual_result: 0 clones over 66 files.
+comments[1]{created_at,author,text}:
+  "2026-12-22T12:19:26.409Z",pi-glm,"jscpd 5.4.4, pulled in by the dependency-group bump, counts clones of exactly five lines and the release gate failed at 0.1% over the 0.0% threshold with six clones. Each was removed by reuse, with no threshold, ignore or minLines change: corpus.ts gains sealedSnapshot for the duplicated item-and-snapshot seal; dataset.ts gains writeDatasetBundle, which improver-data.ts now calls; evaluation-plan.ts factors hashDecisionIdentity out of the two digest builders; index.ts factors budgetStopOrPending out of the three generation inspectors; prefix-data.ts exports prefixEventLabels, prefixAuthorCount and pushWordHashes, which improver-data.ts now imports; proposer-program.ts factors selectionFields out of the two parsers. Revert proof: restoring the seven files to HEAD makes npm run duplicates report 6 clones and exit non-zero; with the fix it reports 0 clones over 66 files. typecheck, lint (--max-warnings=0) and the docstring gate (67 files, 600 declarations) pass. Focused tests: the seven importer suites pass after a fresh build (the two failures seen before the rebuild were stale dist/ behaviour), and the three loop suites that exercise the inspectors pass 264/264. The full release:check suite is left to the PR's CI."
+files[7]{path,scope}:
+  corpus.ts,project
+  dataset.ts,project
+  evaluation-plan.ts,project
+  improver-data.ts,project
+  index.ts,project
+  prefix-data.ts,project
+  proposer-program.ts,project
+tests[3]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  npm run duplicates,project,pi-glm,"2026-12-22T12:19:15.468Z",local_mutation,dependabot/npm_and_yarn/dependencies-85a0529cf5
+  node --test --test-concurrency=2 test/corpus.test.ts test/dataset.test.ts test/evaluation-plan.test.ts test/improver.test.ts test/prefix.test.ts test/proposer-program.test.ts test/decision-evidence.test.ts,project,pi-glm,"2026-12-22T12:19:19.044Z",local_mutation,dependabot/npm_and_yarn/dependencies-85a0529cf5
+  node --test --test-concurrency=2 test/durable-loop.test.ts test/continuation-faults.test.ts test/controller-boundaries.test.ts,project,pi-glm,"2026-12-22T12:19:22.926Z",local_mutation,dependabot/npm_and_yarn/dependencies-85a0529cf5
+close_reason: "Six five-line clones moved into shared helpers without behaviour change; duplicates gate reports 0 clones, typecheck and the affected suites pass."
+body: ""
