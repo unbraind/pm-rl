@@ -9,7 +9,7 @@ import { isScalar, parseDocument } from 'yaml';
 interface ReleaseCaller {
   on: { schedule: { cron: string }[]; workflow_dispatch: { inputs: Record<string, { type: string; required?: boolean; default?: boolean }> } };
   permissions: Record<string, string>;
-  jobs: { release: { uses: string; permissions: Record<string, string>; with: Record<string, string | boolean> } };
+  jobs: { release: { uses: string; permissions: Record<string, string>; with: Record<string, string | boolean | number> } };
 }
 
 const text = readFileSync(resolve('.github/workflows/release.yml'), 'utf8');
@@ -101,6 +101,17 @@ test('package-owned approval and preparation inputs are preserved', () => {
   assert.deepEqual(caller.jobs.release.with, {
   "reconcile-only": "${{ (github.event_name == 'schedule' && github.event.schedule == '41 * * * *') || inputs.retire-unpublished == true }}",
   "retire-unpublished": "${{ github.event_name == 'workflow_dispatch' && inputs.retire-unpublished == true }}",
-  "release-enabled": "${{ github.repository == 'unbraind/pm-rl' && vars.PM_RELEASE_APPROVED == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}"
+  "release-enabled": "${{ github.repository == 'unbraind/pm-rl' && vars.PM_RELEASE_APPROVED == 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}",
+  "coverage-shards": 8,
+  "verify-script": "release:check:remaining"
 });
+});
+
+test('release checks retain every command when coverage runs in the shard matrix', () => {
+  const { scripts } = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
+  const full = scripts['release:check'].split(' && ');
+  assert.equal(full.filter(step => step === 'npm run coverage').length, 1);
+  assert.deepEqual(scripts['release:check:remaining'].split(' && '), full.filter(step => step !== 'npm run coverage'));
+  assert.equal(scripts['coverage:collect'], 'npm run build && node test/support/release-coverage.ts collect');
+  assert.equal(scripts['coverage:report'], 'npm run build && npm run build:test && node test/support/release-coverage.ts report');
 });

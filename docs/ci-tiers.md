@@ -70,6 +70,15 @@ additional smoke checks Bun's graph install, local bunx host-CLI resolution and
 loading the built extension under Bun. It does not claim global/ephemeral install
 certification absent from the old gate.
 
+## Daily release coverage
+
+The shared Daily Release workflow collects full-depth V8 coverage in eight
+parallel shards per package manager, npm and Bun. Each lane merges its eight
+shards and enforces 100% statements, lines, branches and functions across the
+configured source files. Both reports must pass before the workflow requests
+a release PR. Preparation runs `release:check:remaining` for the other checks.
+Locally, `npm run coverage` runs the full coverage suite in one invocation.
+
 ## Node 22 shard timing
 
 The November 18 sample includes ten code PR runs with both Node 22 quick

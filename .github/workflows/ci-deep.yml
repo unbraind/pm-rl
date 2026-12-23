@@ -50,6 +50,8 @@ jobs:
       - name: One full npm release gate with isolated identity
         if: matrix.package-manager == 'npm'
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gate_home=$(mktemp -d)
@@ -57,6 +59,8 @@ jobs:
       - name: One full Bun release gate with isolated identity
         if: matrix.package-manager == 'bun'
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gate_home=$(mktemp -d)
