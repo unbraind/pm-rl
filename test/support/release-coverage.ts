@@ -1,7 +1,7 @@
 /** Adapt the prepared-release artifact contract to the quick CI coverage gate. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { globSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -63,11 +63,18 @@ export function releaseCoverage(root: string, [mode, lane, artifacts, shardCount
     const raw = join(shard, "raw");
     mkdirSync(directory, { recursive: true });
     mkdirSync(shard);
-    const result = gate({ shard: `${index + 1}/${count}`, rawShard: raw });
-    if (result !== 0) return result;
-    assert.deepEqual(preparedCheckout(root, lane), identity, "Prepared checkout changed during collection");
-    writeFileSync(join(shard, "receipt.json"), JSON.stringify(receipt(index, raw)), { flag: "wx" });
-    return 0;
+    let complete = false;
+    try {
+      const result = gate({ shard: `${index + 1}/${count}`, rawShard: raw });
+      if (result !== 0) return result;
+      assert.deepEqual(preparedCheckout(root, lane), identity, "Prepared checkout changed during collection");
+      writeFileSync(join(shard, "receipt.json"), JSON.stringify(receipt(index, raw)), { flag: "wx" });
+      complete = true;
+      return 0;
+    } finally {
+      // Only a finished shard may occupy its directory, so a failed one can be collected again.
+      if (!complete) rmSync(shard, { recursive: true, force: true });
+    }
   }
 
   assert.equal(shardIndex, undefined, "Coverage report takes no shard index");

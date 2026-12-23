@@ -112,6 +112,6 @@ test('release checks retain every command when coverage runs in the shard matrix
   const full = scripts['release:check'].split(' && ');
   assert.equal(full.filter(step => step === 'npm run coverage').length, 1);
   assert.deepEqual(scripts['release:check:remaining'].split(' && '), full.filter(step => step !== 'npm run coverage'));
-  assert.equal(scripts['coverage:collect'], 'node test/support/release-coverage.ts collect');
-  assert.equal(scripts['coverage:report'], 'npm run build:test && node test/support/release-coverage.ts report');
+  assert.equal(scripts['coverage:collect'], 'npm run build && node test/support/release-coverage.ts collect');
+  assert.equal(scripts['coverage:report'], 'npm run build && npm run build:test && node test/support/release-coverage.ts report');
 });

@@ -1,7 +1,7 @@
 /** Prepared-release hooks exercise the same V8 worker reports and source gate as CI. */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
@@ -20,7 +20,7 @@ test("release hooks merge complementary native shards and refuse incomplete or f
   const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as { scripts: Record<string, string> };
   writeFileSync(join(checkout, "package.json"), JSON.stringify({
     type: "module",
-    scripts: { "coverage:collect": scripts["coverage:collect"], "coverage:report": scripts["coverage:report"], "build:test": "node --version" },
+    scripts: { "coverage:collect": scripts["coverage:collect"], "coverage:report": scripts["coverage:report"], build: "node --version", "build:test": "node --version" },
     coverageGate: {
       sources: ["source.ts"],
       tests: ["test/*.test.ts"],
@@ -35,9 +35,11 @@ test("release hooks merge complementary native shards and refuse incomplete or f
 `);
   for (const [file, value, expected] of [["first", true, 1], ["second", false, 2]] as const) {
     writeFileSync(join(checkout, "test", `${file}.test.ts`), `import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { choose } from "../source.ts";
 test("${file}", () => {
+  assert.equal(existsSync("coverage/fail-once"), false);
   assert.equal(process.env.PM_TEST_DEPTH, "full");
   assert.equal(choose(${value}), ${expected});
 });
@@ -61,6 +63,13 @@ test("${file}", () => {
   const collect = (index: string) => npm("coverage:collect", index);
   const report = () => npm("coverage:report");
   assert.match(collect("2").output, /outside the plan/u);
+  // A failed shard leaves nothing behind; the same directory accepts the retry.
+  const flag = join(checkout, "coverage", "fail-once");
+  mkdirSync(join(checkout, "coverage"), { recursive: true });
+  writeFileSync(flag, "");
+  assert.notEqual(collect("0").status, 0);
+  assert.equal(existsSync(join(artifacts, "npm", "0")), false);
+  rmSync(flag);
   for (const index of ["0", "1"]) {
     const result = collect(index);
     assert.equal(result.status, 0, result.output);
