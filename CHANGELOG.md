@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.23 - 2026-12-23
+
+### Dependencies
+
+- Bump @babel/core ([#278](https://github.com/unbraind/pm-rl/pull/278))
+- Bump the pm-toolchain group with 2 updates ([#277](https://github.com/unbraind/pm-rl/pull/277))
+
 ## 2026.12.22 - 2026-12-22
 
 ### Fixed
