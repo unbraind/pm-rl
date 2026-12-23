@@ -6,6 +6,11 @@
 
 - Adopt the released reusable Daily Release caller ([pm-rl-release-caller-rollout](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-release-caller-rollout.toon))
 
+### Dependencies
+
+- Bump @babel/core ([#278](https://github.com/unbraind/pm-rl/pull/278))
+- Bump the pm-toolchain group with 2 updates ([#277](https://github.com/unbraind/pm-rl/pull/277))
+
 ## 2026.12.22 - 2026-12-22
 
 ### Fixed
