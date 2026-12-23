@@ -1542,12 +1542,14 @@ test("sharded raw-hit replay equals unsharded lines branches functions and state
   assert.equal(whole.exitCode, 0, output + whole.stderr);
   const lcov = readFileSync(join(root, "coverage/lcov.info"), "utf8");
   const statements = computeStatementCoverage(join(root, "coverage/v8"), ["src/source.ts"], root);
-  for (const shard of ["1/2", "2/2"]) {
-    const result = runGate(config, root, spawn, undefined, { shard });
+  const rawDirectory = join(root, "prepared-raw");
+  const modes = [{ shard: "1/2" }, { shard: "2/2", rawShard: rawDirectory, concurrency: 1 }];
+  for (const mode of modes) {
+    const result = runGate(config, root, spawn, undefined, mode);
     assert.equal(result.exitCode, 0, output + result.stderr);
     assert.match(result.stdout, /thresholds deferred/);
   }
-  const inputs = [join(root, "coverage/shard-1-of-2"), join(root, "coverage/shard-2-of-2")];
+  const inputs = [join(root, "coverage/shard-1-of-2"), { rawDirectory, url: pathToFileURL(root).href }];
   // Simulate artifacts downloaded into a different checkout root.
   const relocated = join(root, "relocated"); mkdirSync(join(relocated, "src"), { recursive: true });
   cpSync(join(root, "src/source.ts"), join(relocated, "src/source.ts"));

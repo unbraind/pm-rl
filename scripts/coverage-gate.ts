@@ -90,6 +90,20 @@ interface PackageManifest {
   readonly coverageGate?: CoverageGateConfig;
 }
 
+/** Raw V8 worker output and the checkout URL recorded at collection. */
+interface CoverageInput {
+  readonly rawDirectory: string;
+  readonly url: string;
+}
+
+/** Collection and replay options shared by quick CI and prepared releases. */
+interface CoverageMode {
+  readonly shard?: string;
+  readonly rawShard?: string;
+  readonly merge?: readonly (string | CoverageInput)[];
+  readonly concurrency?: number;
+}
+
 /** A single V8 block range with its execution count. */
 interface V8Range {
   /** Byte offset where the block begins (inclusive). */
@@ -626,7 +640,7 @@ export function runGate(
   repoRoot: string,
   spawn: SpawnFn = defaultSpawn,
   showConfig: ShowConfigFn = defaultShowConfig,
-  mode: { shard?: string; merge?: readonly string[] } = {},
+  mode: CoverageMode = {},
 ): GateResult {
   if (!config) {
     return { exitCode: 1, stdout: "", stderr: "coverage-gate: package.json has no `coverageGate` block." };
@@ -653,32 +667,41 @@ export function runGate(
   // set, but deleting it first prevents a leftover from a previous, broader
   // run from satisfying the statement check on stale data — the same stale-
   // report hazard the lcov deletion guards against for the presence check.
-  const output = join(repoRoot, "coverage", mode.shard ? `shard-${mode.shard.replace("/", "-of-")}` : "merged");
-  const v8CoverageDir = mode.shard ? join(output, "v8") : join(repoRoot, "coverage", "v8");
+  const output = mode.shard && join(repoRoot, "coverage", `shard-${mode.shard.replace("/", "-of-")}`);
+  const v8CoverageDir = mode.rawShard ?? (output ? join(output, "v8") : join(repoRoot, "coverage", "v8"));
   mkdirSync(join(repoRoot, "coverage"), { recursive: true });
   // Delete any previous report first. If this run writes none, a leftover file
   // from an earlier, broader run would satisfy the presence check on stale data —
   // the gate would pass by reading history rather than by measuring anything.
   rmSync(lcovPath, { force: true });
-  rmSync(v8CoverageDir, { recursive: true, force: true });
-  mkdirSync(v8CoverageDir, { recursive: true });
+  if (mode.rawShard === undefined) rmSync(v8CoverageDir, { recursive: true, force: true });
+  mkdirSync(v8CoverageDir, { recursive: mode.rawShard === undefined });
 
   // Replay the raw worker reports through Node's own coverage merger/reporter.
   // Copying into the nested runner's active coverage directory avoids unstable
   // LCOV branch indices and uses exactly the unsharded Node calculation.
   let tests = config.tests;
   if (mode.merge) {
-    const reports: V8CoverageReport[] = [];
-    for (const directory of mode.merge) {
-      const root = JSON.parse(readFileSync(join(directory, "root.json"), "utf8")) as { url: string };
-      for (const file of readdirSync(join(directory, "v8"))) {
-        if (!file.endsWith(".json")) continue;
-        const raw = readFileSync(join(directory, "v8", file), "utf8");
-        reports.push(JSON.parse(raw.replaceAll(root.url, pathToFileURL(repoRoot).href)) as V8CoverageReport);
+    const reports: { path: string; url: string }[] = [];
+    for (const input of mode.merge) {
+      const { rawDirectory, url } = typeof input === "string" ? {
+        rawDirectory: join(input, "v8"),
+        url: (JSON.parse(readFileSync(join(input, "root.json"), "utf8")) as { url: string }).url,
+      } : input;
+      for (const file of readdirSync(rawDirectory).filter((name) => name.endsWith(".json"))) {
+        reports.push({ path: join(rawDirectory, file), url });
       }
     }
     const replay = join(repoRoot, "coverage", "replay.test.mjs");
-    writeFileSync(replay, `import { writeFileSync } from 'node:fs';\nimport { join } from 'node:path';\nconst reports = ${JSON.stringify(reports)};\nfor (const [i, report] of reports.entries()) writeFileSync(join(process.env.NODE_V8_COVERAGE, 'coverage-1-0000000000000-' + i + '.json'), JSON.stringify(report));\n`);
+    writeFileSync(replay, `import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+const reports = ${JSON.stringify(reports)};
+const checkout = ${JSON.stringify(pathToFileURL(repoRoot).href)};
+for (const [i, { path, url }] of reports.entries()) {
+  const data = readFileSync(path, 'utf8');
+  writeFileSync(join(process.env.NODE_V8_COVERAGE, 'coverage-1-0000000000000-' + i + '.json'), data.replaceAll(url, checkout));
+}
+`);
     tests = [replay];
   }
 
@@ -688,7 +711,7 @@ export function runGate(
       "--test",
       // Merge isolated-worker V8 reports while bounding instrumentation CPU and
       // memory. Four coverage workers slowed the hosted quick run; keep two.
-      "--test-concurrency=2",
+      `--test-concurrency=${mode.concurrency ?? 2}`,
       ...(mode.shard ? [`--test-shard=${mode.shard}`] : []),
       "--experimental-test-coverage",
       // Scope the report to exactly the files the presence check requires. Passing
@@ -734,7 +757,7 @@ export function runGate(
     return { exitCode: result.status ?? 1, stdout: "", stderr: "" };
   }
 
-  if (mode.shard) {
+  if (output) {
     // Keep the original per-worker ranges, but omit unrelated runtime/modules
     // from the artifact. Source discovery and all thresholds remain unchanged.
     const urls = new Set(required.map((file) => pathToFileURL(join(repoRoot, file)).href));
@@ -744,8 +767,10 @@ export function runGate(
       const report = JSON.parse(readFileSync(path, "utf8")) as V8CoverageReport;
       writeFileSync(path, JSON.stringify({ ...report, result: report.result.filter((script) => urls.has(script.url)) }));
     }
-    copyFileSync(lcovPath, join(output, "lcov.info"));
-    writeFileSync(join(output, "root.json"), JSON.stringify({ url: pathToFileURL(repoRoot).href }));
+    if (mode.rawShard === undefined) {
+      copyFileSync(lcovPath, join(output, "lcov.info"));
+      writeFileSync(join(output, "root.json"), JSON.stringify({ url: pathToFileURL(repoRoot).href }));
+    }
     return { exitCode: 0, stdout: `coverage-gate: shard ${mode.shard} raw hits saved; thresholds deferred to merge.`, stderr: "" };
   }
 

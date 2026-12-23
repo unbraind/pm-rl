@@ -15,10 +15,26 @@ interface Job {
   if?: string;
   "timeout-minutes": number;
   strategy?: { matrix: { "node-version": number[]; shard?: number[] } };
-  steps: { name?: string; if?: string; run?: string; uses?: string; with?: Record<string, unknown> }[];
+  steps: { name?: string; if?: string; run?: string; uses?: string; with?: Record<string, unknown>; env?: Record<string, string> }[];
 }
 const document = parseDocument(readFileSync(".github/workflows/ci.yml", "utf8"), { uniqueKeys: true });
 const jobs = (document.toJS() as { jobs: Record<string, Job> }).jobs;
+
+test("CI authenticates release caller lookups and runs quick coverage in runner temp", () => {
+  const deep = parseDocument(readFileSync(".github/workflows/ci-deep.yml", "utf8"), { uniqueKeys: true });
+  const lookup = /\b(?:npm|bun) (?:test|run (?:test|release:check(?::remaining)?))\b|quick-shards\.ts|coverage-gate\.ts --shard|verify[:-]release-publish-attestation/u;
+  for (const [workflow, definition, minimum] of [["CI", document, 3], ["CI Deep", deep, 2]] as const) {
+    assert.deepEqual(definition.errors, []);
+    const config = definition.toJS() as { permissions: Record<string, string>; jobs: Record<string, Job> };
+    assert.deepEqual(config.permissions, { contents: "read" }, workflow);
+    const steps = Object.values(config.jobs).flatMap(job => job.steps);
+    const lookups = steps.filter(step => lookup.test(step.run ?? ""));
+    assert.ok(lookups.length >= minimum, workflow);
+    for (const step of lookups) assert.equal(step.env?.GH_TOKEN, "${{ github.token }}", step.name ?? step.run);
+  }
+  const collection = jobs["coverage-shard"].steps.find(step => step.name === "Collect quick coverage shard");
+  assert.equal(collection?.env?.TMPDIR, "${{ runner.temp }}");
+});
 
 test("quick CI shards coverage with exact replay and unchanged required names", () => {
   assert.deepEqual(document.errors, []);

@@ -97,6 +97,8 @@ jobs:
       - name: Engines floor shard
         if: steps.changes.outputs.code == 'true'
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gate_home=$(mktemp -d)
@@ -243,6 +245,9 @@ jobs:
       - name: Collect quick coverage shard
         if: steps.changes.outputs.code == 'true'
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TMPDIR: ${{ runner.temp }}
         run: |
           set -euo pipefail
           gate_home=$(mktemp -d)
@@ -420,6 +425,8 @@ jobs:
       - name: Quick non-coverage release checks
         if: steps.changes.outputs.code == 'true' && matrix.node-version == 26
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gate_home=$(mktemp -d)
