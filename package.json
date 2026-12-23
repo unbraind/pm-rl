@@ -179,7 +179,7 @@
   },
   "homepage": "https://pm-cli.unbrained.dev/packages/pm-rl",
   "devDependencies": {
-    "@babel/core": "8.1.8",
+    "@babel/core": "8.1.9",
     "@babel/eslint-parser": "8.1.8",
     "@babel/plugin-syntax-typescript": "8.1.5",
     "@toon-format/toon": "4.4.0",
