@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Other
+
+- Adopt the released reusable Daily Release caller ([pm-rl-release-caller-rollout](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-release-caller-rollout.toon))
+
 ## 2026.12.22 - 2026-12-22
 
 ### Fixed
