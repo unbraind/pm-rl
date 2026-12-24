@@ -1,13 +1,34 @@
 id: pm-rl-loop-panel
 title: Bind a separate downstream evaluation panel to built-in trainer receipts
-description: The bandit loop submits a trainer-seed digest and sampled held-out score. Fixed-plan promotion requires its comparison digest and exact candidate mean. Agents using generation promote can submit the sealed score today. A built-in trainer needs a separate binding to use an additional workflow panel while preserving its primary evidence.
+description: "The built-in bandit loop records a sampled primary held-out score and trainer seed identity. Fixed evaluation plans already declare paired members, seal their results against tracker history, compute a per-workflow nonregression guard, and participate in transactional promotion. Add an optional independent downstream panel to the loop while preserving its existing primary evidence."
 type: Task
-status: open
+status: in_progress
 priority: 3
 tags[1]: follow-up
 created_at: "2026-11-20T03:24:12.589Z"
-updated_at: "2026-11-20T03:24:12.589Z"
+updated_at: "2026-12-24T07:05:08.654Z"
 author: codex-sol
-acceptance_criteria: "Exercise passing and failing paired downstream evidence through an actual loop run and resume, retaining both primary and downstream identities, contamination checks, resource limits and approval."
+acceptance_criteria: "Predeclare fixed disjoint bandit cases, a paired sample count and an explicit per-workflow regression bound.; Evaluate only after the primary gate passes, charge paired cases once, and require both gates plus the existing Decision approval for promotion.; Retain the primary score and seed identity plus panel plan and comparison digests, candidate mean and typed refusals. Verify stored evidence and configuration on resume.; Exercise real non-git command runs, interruptions, refusal and drift cases, budget accounting and published-version resume with mutation proofs."
 parent: pm-rl-apvf
+comments[4]{created_at,author,text}:
+  "2026-12-24T06:38:31.681Z",codex-sol,"The fixed-plan lifecycle already binds members to a candidate and incumbent, verifies birth history, and replays its paired result. The exact per-unit regression guard and promotion transaction are reusable. compare.ts renders metric and configuration differences, and sequential-evaluation.ts supplies a separate reviewed stopping method. I will use fixed paired expected rewards for the in-process bandit and keep downstream results out of the learning schedule. Process, LM and System One need separate evaluation contracts."
+  "2026-12-24T06:50:34.719Z",codex-sol,"The panel compares bounded expected rewards on one fixed pair per case. The primary score still supplies the improvement decision and successor schedule. The same candidate carries both identities, and paired cases count against remaining loop samples only after the primary pass. The existing approval Decision counts successful promotions. The published 2026.12.22 archive authored an interrupted no-panel tracker and its expected continuation."
+  "2026-12-24T07:02:57.889Z",codex-sol,"The linked snapshot run passed 11 tests with zero failures or skips. The published compatibility fixture resumed with byte-identical report and Generation data. The example's first primary score is 0.5231 and its separate paired mean is 0.515973431577781 over two cases. The offline pack contains the downstream runtime and example. Typecheck, build, build:test, lint, docstring, duplication, and changelog checks passed."
+  "2026-12-24T07:05:07.468Z",codex-sol,"Final verification passed: 11 linked snapshot tests, 16 in-process tests for scoped coverage and three focused post-review controls. All 23 break-it variants failed their intended test with the runtime restored for controls. They covered both gates, primary score and schedule isolation, approval and sample bounds, resumed charging, missing or tampered evidence, immutable configuration, case disjointness and order, trainer scope, and released no-panel identity. Scoped coverage measured 70.47% lines, 69.82% branches, 68.41% functions and 62.95% statements across the four changed runtime files, with 100% in all four dimensions for loop-panel.ts. Full-suite coverage remains for CI. Process, LM and System One are explicitly unsupported in this slice. Repeated verdict exposure remains adaptive reuse."
+files[8]{path,scope}:
+  .github/workflows/dependabot-auto-merge.yml,project
+  evaluation-plan.ts,project
+  index.ts,project
+  loop-panel.ts,project
+  loop.ts,project
+  test/fixtures/released-loop-panel-writer.ts,project
+  test/fixtures/released-loop-panel.json,project
+  test/loop.test.ts,project
+tests[1]{command,scope,timeout_seconds,pm_context_mode,workspace_context_mode,provenance{author,created_at,source_kind,source_ref}}:
+  "node --test --test-concurrency=1 --test-name-pattern=\"^loop panel:\" test/loop.test.ts",project,600,none,snapshot,codex-sol,"2026-12-24T06:53:20.855Z",local_mutation,feat/loop-downstream-panel
+docs[4]{path,scope}:
+  examples/loop-bandit-panel.json,project
+  README.md,project
+  RECURSIVE_TRAINING.md,project
+  test/fixtures/README-compatibility.md,project
 body: ""

@@ -941,9 +941,15 @@ one JSON object. The raw three-plan comparison also stays available with
 observations, then run `pm rl eval plan evaluate <candidate> --file observations.json`.
 The normal `pm rl generation promote` command enforces the recorded verdict.
 Supply a held-out score bound to the plan comparison and exact measured mean.
-Built-in trainers emit their own seed-set and score receipts. An agent using
-a separate downstream panel submits its measured score through this promotion
-command.
+Built-in trainers emit their own seed-set and score receipts. The in-process
+bandit can also require a fixed downstream panel automatically with
+`downstream_panel` in its loop configuration. See the complete
+[workflow-panel example](examples/loop-bandit-panel.json) and the
+[loop panel contract](RECURSIVE_TRAINING.md#fixed-downstream-workflow-panel).
+The loop checks the panel only after its primary held-out gate passes. It
+requires every declared workflow's paired mean to stay within the bound and
+keeps the existing promotion approval. The panel covers the cases you declare
+and repeated exposure to its verdict can bias a long-running loop.
 
 ### Protected task cohorts
 

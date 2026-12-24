@@ -39,6 +39,7 @@ import { parseSystemOneLoopConfig, type SystemOneLoopConfig } from "./systemone.
 import { parseProcessAdapter, type ProcessAdapter, type ProcessInput } from "./process.ts";
 import type { MetricEvent } from "./series.ts";
 import { parseRecipe, type Recipe } from "./recipe.ts";
+import { parseLoopPanel, type LoopPanel } from "./loop-panel.ts";
 
 /** Format identity of a candidate generation's derived training configuration. */
 const LOOP_GENERATION_FORMAT = "pm-rl/loop-generation/1";
@@ -66,6 +67,8 @@ const STRONG_IMPROVEMENT_FACTOR = 2;
 
 /** A complete bounded loop configuration with validated datasets and identities. */
 export interface LoopConfig {
+  /** Optional fixed downstream cases, reserved independently of training. */
+  readonly downstreamPanel?: LoopPanel;
   /** Certified measured associations supplied to this proposal round; never promotion authority. */
   readonly influenceEvidence?: JsonValue;
   /** Optimizer updates per batch, each reserved and charged for process execution. */
@@ -230,7 +233,9 @@ export function parseLoopConfig(raw: JsonValue): LoopConfig {
   if (!Number.isInteger(minSamples) || minSamples < 1) {
     expectedFail(`${source} min_samples must be a positive integer.`, "loop_invalid_min_samples");
   }
+  if (record["adapter"] !== undefined && record["downstream_panel"] !== undefined) expectedFail("A downstream panel currently requires the in-process bandit trainer.", "loop_panel_unsupported_trainer");
   const processAdapter = record["adapter"] === undefined ? undefined : parseProcessAdapter(record["adapter"]);
+  const downstreamPanel = record["downstream_panel"] === undefined ? undefined : parseLoopPanel(record["downstream_panel"], datasets);
   const recipe = record["recipe"] === undefined ? undefined : parseRecipe(record["recipe"]);
   if (recipe !== undefined && (recipe.knobs.learning_rate !== learningRate || recipe.knobs.batch !== samplesPerGeneration || recipe.knobs.steps !== maxGenerations)) {
     expectedFail("Recipe knobs disagree with the inner programme.", "loop_recipe_mismatch");
@@ -242,6 +247,7 @@ export function parseLoopConfig(raw: JsonValue): LoopConfig {
     if (datasets.training.some((example) => heldOut.has(canonicalJson({ feature: example.feature, ...(example.features === undefined ? {} : { features: [...example.features] }), rewards: [...example.rewards] })))) expectedFail("Process training and held-out content overlap.", "process_dataset_overlap");
   }
   const config: LoopConfig = {
+    ...(downstreamPanel === undefined ? {} : { downstreamPanel }),
     ...(record["influence_evidence"] === undefined ? {} : { influenceEvidence: record["influence_evidence"] as JsonValue }),
     fitSteps,
     ...(record["objective"] === undefined ? {} : { objective: "intake-issue-balanced-v1" as const }),
@@ -256,6 +262,7 @@ export function parseLoopConfig(raw: JsonValue): LoopConfig {
     trainingDigest: datasets.trainingDigest,
     evaluationDigest: datasets.evaluationDigest,
     digest: loopDigest({
+      ...(downstreamPanel === undefined ? {} : { downstream_panel: downstreamPanel.digest }),
       ...(record["influence_evidence"] === undefined ? {} : { influence_evidence: record["influence_evidence"] as JsonValue }),
       ...(record["objective"] === undefined ? {} : { objective: record["objective"] as JsonValue }),
       ...(fitSteps === 1 ? {} : { fitSteps }),
@@ -524,6 +531,7 @@ export function seedTrainingConfig(config: LoopConfig): JsonValue {
     programme: config.digest,
     initial_weight: config.initialWeight,
     configuration: {
+      ...(config.downstreamPanel === undefined ? {} : { downstream_panel: config.downstreamPanel.design as unknown as JsonValue }),
       ...(config.influenceEvidence === undefined ? {} : { influence_evidence: config.influenceEvidence }),
       ...(config.objective === undefined ? {} : { objective: config.objective }),
       ...(config.fitSteps === 1 ? {} : { fit_steps: config.fitSteps }),
@@ -600,7 +608,11 @@ export function parseLoopTrainer(raw: JsonValue): LoopTrainer {
  */
 export function parseLoopProgramme(raw: JsonValue): LoopProgramme {
   const trainer = parseLoopTrainer(raw);
-  if (trainer === "systemone" && asJsonObject(raw, "Loop configuration")["adapter"] !== undefined) expectedFail("Process adapter requires the bandit trainer.", "process_invalid_adapter");
+  const inputs = asJsonObject(raw, "Loop configuration");
+  if (inputs["downstream_panel"] !== undefined && trainer !== "bandit") {
+    expectedFail("A downstream panel currently requires the in-process bandit trainer.", "loop_panel_unsupported_trainer");
+  }
+  if (trainer === "systemone" && inputs["adapter"] !== undefined) expectedFail("Process adapter requires the bandit trainer.", "process_invalid_adapter");
   if (trainer === "systemone") {
     return { trainer, config: parseSystemOneLoopConfig(raw) };
   }

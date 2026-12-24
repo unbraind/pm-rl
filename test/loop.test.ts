@@ -4,9 +4,9 @@ import { testDepth } from "./support/depth.ts";
 import assert from "node:assert/strict";
 import { assertMissingHostOption } from "./fixtures/extension-option-refusal.ts";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
 import { PmClient } from "@unbrained/pm-cli/sdk/core";
@@ -18,11 +18,16 @@ import type { JsonValue } from "../index.ts";
 
 import extension, {
   hashJson,
+  promoteGenerationCore,
+  readCompleteLoopItem,
+  resumeRlLoop,
+  rlLoopStatus,
   runRlLoop,
   RL_ITEM_TYPES,
   type RlCommandResult,
   type RlLoopReport,
 } from "../index.ts";
+import { enforceEvaluationPlan, evaluationComparison, readEvaluationPlan } from "../evaluation-plan.ts";
 
 import { banditCheckpoint, type BanditGeneration } from "../bandit.ts";
 import { parseGenerationSpec, parseScoreRecord } from "../lineage.ts";
@@ -77,6 +82,275 @@ const LOOP_CONFIG: JsonValue = {
   confidence: 0.95,
   min_samples: 10,
 };
+
+const PANEL_CASES = [
+  { id: "panel-routing", unit: "routing", feature: 0.6, rewards: [0, 1] },
+  { id: "panel-review", unit: "review", feature: -0.5, rewards: [1, 0] },
+];
+const PANEL = { cases: PANEL_CASES, samples: PANEL_CASES.length, max_unit_regression: 0 };
+const PANEL_COLLECTION = 16;
+const PANEL_BUDGET = PANEL_COLLECTION + 2;
+const PANEL_CONFIG = { ...LOOP_CONFIG, max_generations: 1, samples_per_generation: PANEL_COLLECTION, fit_steps: 4, budget: PANEL_BUDGET, downstream_panel: PANEL };
+
+/** Match typed refusals independently of CLI wording. */
+function refusal(code: string): (error: unknown) => boolean {
+  return (error) => isPmCliExpectedError(error) && error.context.code === code;
+}
+
+test("loop panel: passing evidence promotes and preserves the primary score and successor schedule", async () => {
+  const { root, pmRoot, client, harness } = await workspace();
+  const approval = await createApproval(client, "panel-approval", 2);
+  const config = JSON.parse(readFileSync(new URL("../examples/loop-bandit-panel.json", import.meta.url), "utf8")) as JsonValue;
+  const report = await runLoopCommand(harness, pmRoot, root, "pass-panel", config, approval);
+  assert.equal(report.promoted, 2);
+  assert.equal(report.samples_consumed, 516);
+  const replay = replayLoop(parseLoopConfig(LOOP_CONFIG));
+  const [first, second] = report.generations;
+  const promotion = generationSpecOf((await readCompleteLoopItem(client, first.item)).item.body!);
+  assert.deepEqual(promotion.held_out_score, loopPromotionScores(parseLoopConfig(LOOP_CONFIG), replay.steps[0], 1, replay.receipts[0]).held_out_score);
+  const training = generationSpecOf((await readCompleteLoopItem(client, second.item)).item.body!).training_config;
+  assert.equal((training as Record<string, JsonValue>).learning_rate, replay.steps[1].learningRate);
+  assert.equal((training as Record<string, JsonValue>).evaluation_samples, replay.steps[1].evaluationSamples);
+  const panel = first.downstream_panel!;
+  const registered = (await readEvaluationPlan(client, first.item))!;
+  assert.equal(panel.plan_digest, registered.plan.population);
+  assert.equal(panel.comparison_digest, evaluationComparison(registered.plan));
+  assert.ok(panel.candidate_mean! > 0.5);
+  assert.equal(panel.code, null);
+  const resumed = resultOf(await harness.runCommand({ command: "rl loop resume", pmRoot, args: ["pass-panel"], options: { approval } }));
+  assert.equal(JSON.stringify(resumed.details), JSON.stringify({ ...report, resumed_generations: 2 }));
+  const { comments } = await client.comments(report.seed_generation);
+  assert.equal(comments.filter((comment) => comment.text.startsWith("Loop pass-panel terminal report:")).length, 1);
+  const status = await rlLoopStatus(client, "pass-panel");
+  assert.equal(status.samples_consumed, 516);
+  assert.deepEqual(status.generations[0].downstream_panel, panel);
+});
+
+test("loop panel: a workflow regression overrides aggregate gains and leaves the policy and approval intact", async () => {
+  const { root, pmRoot, client, harness } = await workspace();
+  const approval = await createApproval(client, "panel-approval", 1);
+  const cases = [PANEL_CASES[0], { ...PANEL_CASES[1], rewards: [0, 1] }];
+  const report = await runLoopCommand(harness, pmRoot, root, "fail-panel", { ...PANEL_CONFIG, downstream_panel: { ...PANEL, cases } }, approval);
+  assert.equal(report.promoted, 0);
+  assert.equal(report.stop_reason, "downstream_panel_refused");
+  assert.equal(report.generations[0].downstream_panel?.code, "eval_unit_regression");
+  assert.ok(report.generations[0].downstream_panel!.candidate_mean! > 0.5);
+  assert.match(report.refusal_reason!, /review.*regressed/);
+  assert.equal(report.final_checkpoint, banditCheckpoint(0).digest);
+  assert.equal(report.samples_consumed, PANEL_BUDGET);
+  const parsed = parseLoopConfig(PANEL_CONFIG);
+  const replay = replayLoop(parsed);
+  const score = parseScoreRecord(loopPromotionScores(parsed, replay.steps[0], 1, replay.receipts[0]).held_out_score, "held_out_score");
+  await assert.rejects(enforceEvaluationPlan(client, report.generations[0].item, score), refusal("eval_unit_regression"));
+  const resumed = resultOf(await harness.runCommand({ command: "rl loop resume", pmRoot, args: ["fail-panel"], options: { approval } }));
+  assert.deepEqual(resumed.details, report);
+  const pass = await runLoopCommand(harness, pmRoot, root, "remaining-approval", PANEL_CONFIG, approval);
+  assert.equal(pass.promoted, 1);
+});
+
+test("loop panel: primary refusal spends no downstream samples", async () => {
+  const { root, pmRoot, client, harness } = await workspace();
+  const approval = await createApproval(client, "panel-approval", 1);
+  const report = await runLoopCommand(harness, pmRoot, root, "primary-fail", { ...PANEL_CONFIG, minimum_improvement: 0.5 }, approval);
+  assert.equal(report.stop_reason, "evaluation_rejected");
+  assert.equal(report.samples_consumed, PANEL_COLLECTION);
+  assert.equal(report.generations[0].downstream_panel, undefined);
+  await assert.rejects(readCompleteLoopItem(client, "primary-fail-g1-step-panel"), (error) => isPmCliExpectedError(error) && error.exitCode === EXIT_CODE.NOT_FOUND);
+  await assert.rejects(readCompleteLoopItem(client, "primary-fail-g1-evaluation-plan-result"), (error) => isPmCliExpectedError(error) && error.exitCode === EXIT_CODE.NOT_FOUND);
+});
+
+test("loop panel: interrupted primary, result publication and panel phases resume with one charge", async () => {
+  for (const phase of ["evaluate", "result", "panel"] as const) {
+    const { client, pmRoot, harness } = await workspace();
+    const approval = await createApproval(client, "panel-approval", 1);
+    const id = `interrupt-${phase}`;
+    const candidate = `rl-${id}-g1`;
+    const resultId = `${candidate}-evaluation-plan-result`;
+    const create = client.create.bind(client);
+    let resultWrites = 0;
+    client.create = async (options) => {
+      const created = await create(options);
+      if (created.item.id === resultId) {
+        resultWrites += 1;
+        if (phase === "result") throw new Error("interrupt result publication");
+      }
+      return created;
+    };
+    const coordinates = { pmRoot, author: "pm-rl" };
+    // The result writer recovers its own interrupted create. Stop the enclosing
+    // receipt on that boundary when its certified result has already landed.
+    const run = client.run.bind(client);
+    if (phase === "result") client.run = (async (command, args) => {
+      if (command === "history" && resultWrites === 1 && String(args?.id).endsWith("-step-panel")) throw new Error("interrupt panel completion");
+      return run(command, args);
+    }) as PmClient["run"];
+    await assert.rejects(runRlLoop(client, coordinates, { id, config: PANEL_CONFIG, approval, onPhase(current) {
+      if (current === phase) throw new Error(`interrupt ${phase}`);
+    } }), /interrupt/);
+    client.run = run;
+    const before = await rlLoopStatus(client, id);
+    assert.equal(before.promoted, 0);
+    assert.equal(before.samples_consumed, phase === "evaluate" ? PANEL_COLLECTION : PANEL_BUDGET);
+    assert.equal(before.generations[0].phase, "promotion_pending");
+    const parsed = parseLoopConfig(PANEL_CONFIG);
+    const primary = replayLoop(parsed);
+    const scores = loopPromotionScores(parsed, primary.steps[0], 1, primary.receipts[0]);
+    const proxy = parseScoreRecord(scores.proxy_score, "proxy_score");
+    const heldOut = parseScoreRecord(scores.held_out_score, "held_out_score");
+    if (phase !== "panel") {
+      await assert.rejects(promoteGenerationCore(client, coordinates, candidate, approval, proxy, heldOut, "Early promotion"), refusal("eval_plan_missing"));
+    } else {
+      await assert.rejects(promoteGenerationCore(client, coordinates, candidate, approval, proxy, { ...heldOut, value: 1 }, "Foreign primary proof"), refusal("eval_plan_evidence"));
+    }
+    const report = phase === "panel"
+      ? await resumeRlLoop(client, coordinates, { id, approval, onPhase(current) { assert.notEqual(current, "panel", "a completed panel ran again"); } })
+      : resultOf(await harness.runCommand({ command: "rl loop resume", pmRoot, args: [id], options: { approval },
+        sdk: { client } as unknown as NonNullable<CommandHandlerContext["sdk"]> })).details as unknown as RlLoopReport;
+    assert.equal(report.promoted, 1);
+    assert.equal(report.samples_consumed, PANEL_BUDGET);
+    assert.equal(report.generations[0].downstream_panel?.samples, 2);
+    assert.equal(resultWrites, 1);
+    const history = readFileSync(join(pmRoot, "history", `${resultId}.jsonl`), "utf8");
+    assert.equal(history.split("\n").filter((line) => line.includes('"op":"create"')).length, 1);
+  }
+});
+
+test("loop panel: edited receipt, deleted receipt and changed paired results refuse resume", async () => {
+  const { client, pmRoot, harness } = await workspace();
+  const approval = await createApproval(client, "panel-approval", 1);
+  await assert.rejects(runRlLoop(client, { pmRoot, author: "pm-rl" }, { id: "drift", config: PANEL_CONFIG, approval, onPhase(phase) {
+    if (phase === "panel") throw new Error("interrupt panel");
+  } }), /interrupt panel/);
+  const step = (await readCompleteLoopItem(client, "drift-g1-step-panel")).item;
+  const receipt = JSON.parse(step.body!);
+  const altered = { ...receipt.result, candidate_mean: 1 };
+  await client.update(step.id, { body: JSON.stringify({ ...receipt, result: altered, digest: hashJson(altered) }) });
+  const resume = () => harness.runCommand({ command: "rl loop resume", pmRoot, args: ["drift"], options: { approval } });
+  await assert.rejects(resume(), refusal("loop_step_drift"));
+  await client.update(step.id, { body: step.body });
+  const result = (await readCompleteLoopItem(client, "drift-g1-evaluation-plan-result")).item;
+  const evidence = JSON.parse(result.body!);
+  evidence.observations[0].candidate = 1;
+  await client.update(result.id, { body: JSON.stringify(evidence), affectedVersion: hashJson(evidence) });
+  await assert.rejects(resume(), refusal("eval_plan_drift"));
+  await client.update(result.id, { body: result.body, affectedVersion: result.affected_version });
+  const resultFile = join(pmRoot, "decisions", `${result.id}.toon`);
+  renameSync(resultFile, `${resultFile}.removed`);
+  await assert.rejects(resume(), refusal("loop_panel_drift"));
+  renameSync(`${resultFile}.removed`, resultFile);
+  const file = join(pmRoot, "decisions", `${step.id}.toon`);
+  renameSync(file, `${file}.removed`);
+  await assert.rejects(resume(), refusal("loop_panel_drift"));
+});
+
+test("loop panel: changing configured cases, bounds or the sealed seed refuses resume", async () => {
+  const { root, pmRoot, client, harness } = await workspace();
+  const approval = await createApproval(client, "panel-approval", 1);
+  const id = "changed";
+  await assert.rejects(runRlLoop(client, { pmRoot, author: "pm-rl" }, { id, config: PANEL_CONFIG, approval, onPhase(phase) {
+    if (phase === "evaluate") throw new Error("interrupt primary");
+  } }), /interrupt primary/);
+  for (const downstream_panel of [{ ...PANEL, max_unit_regression: 0.1 }, { ...PANEL, cases: [{ ...PANEL_CASES[0], feature: 0.7 }, PANEL_CASES[1]] }]) {
+    await assert.rejects(runLoopCommand(harness, pmRoot, root, id, { ...PANEL_CONFIG, downstream_panel }, approval), refusal("loop_panel_drift"));
+  }
+  const seed = (await readCompleteLoopItem(client, `${id}-seed`)).item;
+  await client.update(seed.id, { body: seed.body!.replace('"max_unit_regression": 0', '"max_unit_regression": 0.1') });
+  await assert.rejects(harness.runCommand({ command: "rl loop resume", pmRoot, args: [id], options: { approval } }), refusal("loop_panel_drift"));
+});
+
+test("loop panel: undersized budget records a typed refusal and spends no panel samples", async () => {
+  const { root, pmRoot, client, harness } = await workspace();
+  const approval = await createApproval(client, "panel-approval", 1);
+  const report = await runLoopCommand(harness, pmRoot, root, "panel-budget", { ...PANEL_CONFIG, budget: PANEL_BUDGET - 1 }, approval);
+  assert.equal(report.stop_reason, "downstream_panel_refused");
+  assert.equal(report.samples_consumed, PANEL_COLLECTION);
+  assert.equal(report.promoted, 0);
+  assert.equal(report.generations[0].downstream_panel?.code, "loop_panel_budget");
+  const resumed = resultOf(await harness.runCommand({ command: "rl loop resume", pmRoot, args: ["panel-budget"], options: { approval } }));
+  assert.deepEqual(resumed.details, report);
+});
+
+test("loop panel: approval still limits promotion after both gates pass", async () => {
+  const { root, pmRoot, client, harness } = await workspace();
+  const approval = await createApproval(client, "panel-approval", 0);
+  const report = await runLoopCommand(harness, pmRoot, root, "no-approval-capacity", PANEL_CONFIG, approval);
+  assert.equal(report.generations[0].downstream_panel?.code, null);
+  assert.equal(report.samples_consumed, PANEL_BUDGET);
+  assert.equal(report.promoted, 0);
+  assert.equal(report.stop_reason, "promotion_refused");
+  assert.match(report.refusal_reason!, /approved promotion budget/);
+});
+
+test("loop panel: missing fixed evidence stops with a typed audit record", async () => {
+  const { client, pmRoot } = await workspace();
+  const approval = await createApproval(client, "panel-approval", 1);
+  await assert.rejects(runRlLoop(client, { pmRoot, author: "pm-rl" }, { id: "missing-plan", config: PANEL_CONFIG, approval, onPhase(phase) {
+    if (phase === "evaluate") {
+      const path = join(pmRoot, "plans", "rl-missing-plan-g1-evaluation-plan.toon");
+      renameSync(path, `${path}.removed`);
+    }
+  } }), refusal("eval_plan_missing"));
+  const item = (await readCompleteLoopItem(client, "missing-plan-g1")).item;
+  assert.equal(generationSpecOf(item.body!).promoted, false);
+  const { comments } = await client.comments(item.id);
+  assert.ok(comments.some((comment) => comment.text.includes("Downstream panel refused (eval_plan_missing)")));
+});
+
+test("loop panel: refuses no bound, invalid stopping size, invalid cases, contamination and unsupported trainers", async () => {
+  const { root, pmRoot, client, harness } = await workspace();
+  const approval = await createApproval(client, "panel-approval", 1);
+  const panelCase = PANEL_CASES[0];
+  const { max_unit_regression: _bound, ...unbounded } = PANEL;
+  const withCase = (change: object) => ({ ...PANEL, cases: [{ ...panelCase, ...change }, PANEL_CASES[1]] });
+  const invalid: [object, string][] = [
+    [{ downstream_panel: null }, "loop_panel_invalid"],
+    [{ downstream_panel: unbounded }, "loop_panel_invalid"],
+    [{ downstream_panel: { ...PANEL, cases: null } }, "loop_panel_invalid"],
+    [{ downstream_panel: { ...PANEL, cases: [], samples: 0 } }, "loop_panel_invalid"],
+    [{ downstream_panel: { ...PANEL, samples: 1 } }, "loop_panel_invalid"],
+    [{ downstream_panel: { ...PANEL, max_unit_regression: 2 } }, "eval_plan_invalid"],
+    [{ downstream_panel: withCase({ feature: 2 }) }, "loop_panel_invalid"],
+    [{ downstream_panel: withCase({ id: 1 }) }, "loop_panel_invalid"],
+    [{ downstream_panel: withCase({ id: "train-positive" }) }, "loop_panel_contamination"],
+    [{ downstream_panel: withCase({ feature: 1 }) }, "loop_panel_contamination"],
+    [{ downstream_panel: withCase({ feature: 0.8 }) }, "loop_panel_contamination"],
+    [{ trainer: "systemone" }, "loop_panel_unsupported_trainer"],
+    [{ trainer: "lm" }, "loop_panel_unsupported_trainer"],
+    [{ adapter: JSON.parse(readFileSync(new URL("../examples/loop-process.json", import.meta.url), "utf8")).adapter }, "loop_panel_unsupported_trainer"],
+  ];
+  for (const [config, code] of invalid) {
+    await assert.rejects(runLoopCommand(harness, pmRoot, root, "invalid-panel", { ...PANEL_CONFIG, ...config }, approval), refusal(code));
+  }
+  await assert.rejects(readCompleteLoopItem(client, "invalid-panel-seed"), (error) => isPmCliExpectedError(error) && error.exitCode === EXIT_CODE.NOT_FOUND);
+  const vectorize = (rows: object[]) => rows.map((row) => ({ ...row, features: [0.2] }));
+  const vectorConfig = { ...PANEL_CONFIG, training: vectorize(LOOP_CONFIG.training as object[]), evaluation: vectorize(LOOP_CONFIG.evaluation as object[]),
+    downstream_panel: { ...PANEL, cases: vectorize(PANEL_CASES) } } as JsonValue;
+  assert.deepEqual(parseLoopConfig(vectorConfig).downstreamPanel?.design.cases[0].features, [0.2]);
+  assert.equal(parseLoopConfig({ ...PANEL_CONFIG, downstream_panel: { ...PANEL, cases: [...PANEL_CASES].reverse() } }).digest, parseLoopConfig(PANEL_CONFIG).digest);
+});
+
+test("loop panel: a published no-panel loop resumes byte-identically", async () => {
+  const root = mkdtempSync(join(tmpdir(), "pm-rl-released-loop-test-"));
+  roots.push(root);
+  const pmRoot = join(root, ".agents", "pm");
+  const fixture = JSON.parse(readFileSync(new URL("./fixtures/released-loop-panel.json", import.meta.url), "utf8")) as {
+    producer: { version: string }; approval: string; expected: RlLoopReport; generation: string; files: Record<string, string>;
+  };
+  assert.equal(fixture.producer.version, "2026.12.22");
+  for (const [key, body] of Object.entries(fixture.files)) {
+    const target = join(pmRoot, key);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, body);
+  }
+  const harness = await createExtensionTestHarness(extension, { name: "pm-rl", capabilities: ["commands", "hooks", "schema"] });
+  const resumed = resultOf(await harness.runCommand({ command: "rl loop resume", pmRoot, args: ["released-loop"], options: { approval: fixture.approval } }));
+  assert.equal(JSON.stringify(resumed.details), JSON.stringify(fixture.expected));
+  const client = new PmClient({ cwd: root, pmRoot, noExtensions: true });
+  assert.equal((await readCompleteLoopItem(client, fixture.expected.generations[0].item)).item.body, fixture.generation);
+  for (const [key, body] of Object.entries(fixture.files)) {
+    if (key.includes("-step-")) assert.equal(readFileSync(join(pmRoot, key), "utf8"), body, key);
+  }
+});
 
 /** Write one JSON document and return its path. */
 function writeJson(root: string, name: string, value: unknown): string {

@@ -7,12 +7,13 @@ import { createCausalEvaluationArtifact, evaluationBirthIdentity, validateCausal
 import { listMutationEvents } from "@unbrained/pm-cli/sdk";
 import { dirname } from "node:path";
 import { createPmCliExpectedError, EXIT_CODE, isPmCliExpectedError, readSettings } from "@unbrained/pm-cli/sdk/runtime";
-import { withWriteHistoryFence, createVerifiedItem, extractGenerationSpec, generationProvenance, hashJson, readCompleteLoopItem, captureDecisionInputs, verifyTerminalEvaluationReceipt, verifyDecisionEvidence, type JsonValue } from "./index.ts";
+import { withWriteHistoryFence, createVerifiedItem, extractGenerationSpec, generationProvenance, hashJson, readCompleteLoopItem, captureDecisionInputs, verifyTerminalEvaluationReceipt, verifyDecisionEvidence, readLoopPanelReceipt, verifyLoopPanelReport, type JsonValue } from "./index.ts";
 import { decidePromotion, type PromotionCriterion, type PromotionDecision } from "./promotion.ts";
 import { enforceShadowComparison, shadowEvidenceIds } from "./shadow.ts";
 import { rethrowOperationalRead } from "./refuse.ts";
-import { canonicalizeEvaluationContext, canonicalizeGenerationSpec, canonicalizeIdentifier, type GenerationSpec, type ScoreRecord, type EvaluationEvidence } from "./lineage.ts";
+import { canonicalizeEvaluationContext, canonicalizeGenerationSpec, canonicalizeIdentifier, canonicalizeScoreRecord, parseScoreRecord, type GenerationSpec, type ScoreRecord, type EvaluationEvidence } from "./lineage.ts";
 import { readSeries } from "./series.ts";
+import { LOOP_PANEL_SELECTION, loopPanelReceipt } from "./loop-panel.ts";
 
 /** Stable refusals available to SDK consumers and CLI agents. */
 export type EvaluationPlanRefusal = "eval_plan_invalid" | "eval_plan_drift" | "eval_plan_late" | "eval_plan_missing" | "eval_plan_evidence" | "eval_plan_stopping" | "eval_plan_refused" | "eval_unit_regression" | CohortRefusal | JsonEncodingRefusal;
@@ -772,6 +773,22 @@ export async function enforceEvaluationDecision(client: PmClient, candidate: str
   if (decision.registered === null) return undefined;
   if (decision.report === null) refuse("eval_plan_missing", decision.registered.id);
   const prefix = label((await identifierClient(client).config("project", "get", "id_prefix")).nested_setting!.value);
+  if (decision.registered.plan.selection === LOOP_PANEL_SELECTION) {
+    const spec = extractGenerationSpec(String((await readCompleteLoopItem(client, candidate)).item.body), "Loop panel candidate");
+    const marker = (spec.training_config as Record<string, JsonValue>)?.["downstream_panel"];
+    const binding = marker as { plan_digest: string; primary_score: JsonValue } | undefined;
+    if (binding !== undefined) {
+      const planDigest = decision.registered.plan.population;
+      if (binding.plan_digest !== planDigest) refuse("eval_plan_drift", decision.registered.id);
+      const primary = parseScoreRecord(binding.primary_score, "primary held-out score");
+      if (hashJson(canonicalizeScoreRecord(primary, prefix) as unknown as JsonValue) !== hashJson(canonicalizeScoreRecord(score, prefix) as unknown as JsonValue)) refuse("eval_plan_evidence");
+      const receipt = await readLoopPanelReceipt(client, candidate, marker);
+      if (receipt === null) refuse("eval_plan_missing", decision.registered.id);
+      verifyLoopPanelReport(receipt, loopPanelReceipt(planDigest, decision.report));
+      if (receipt.code === "eval_unit_regression") refuseUnitRegression(decision.registered.id, decision.report.unit_guard!);
+      return decision.evidence!;
+    }
+  }
   verifyEvaluationScore(decision.registered, decision.report, score, prefix);
   return decision.evidence!;
 }
