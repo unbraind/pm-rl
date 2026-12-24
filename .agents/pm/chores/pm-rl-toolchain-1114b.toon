@@ -2,12 +2,18 @@ id: pm-rl-toolchain-1114b
 title: Adopt current pm-cli extension option contract and toolchain
 description: ""
 type: Chore
-status: in_progress
+status: closed
 priority: 2
 tags[1]: "gh:unbraind/pm-rl#172"
 created_at: "2026-11-14T09:25:06.551Z"
-updated_at: "2026-11-18T22:16:39.470Z"
+updated_at: "2026-12-24T15:34:38.682Z"
+closed_at: "2026-12-24T15:34:38.643Z"
+completed_at: "2026-11-18T22:57:01.000Z"
 author: codex-toolchain-1114b
+release: v2026.11.19
+resolution: RL adopted the host's canonical extension options and aligned its host floor and development toolchain.
+expected_result: The acceptance criteria of this item are met on main.
+actual_result: "Checked on main on 2026-12-23: test/corpus.test.ts:44; package.json:199; .agents/pm/chores/pm-rl-toolchain-1114b.toon"
 comments[27]{created_at,author,text}:
   "2026-11-14T09:26:13.424Z",codex-toolchain-1114b,"Baseline current pm-cli 2026.11.14 and pm-changelog 2026.11.13 reproduces corpus.test.ts: 7 pass, 7 fail, including all four named scenarios plus containment rechecks, bounded fits and no-git training. GH-1665 normalizes declared spellings to camel-case SDK keys; underscore options are undeclared, so required-option validation precedes the handler. Keep every filesystem refusal and race witness using supported SDK keys; add explicit host refusal/no-write checks. The historical failed CI log also shows required-option message assertions in domain, benchmark, lineage and loop tests; reproduce and adapt those without weakening matchers. Only this tracker item is owned; recursive-training items remain untouched."
   "2026-11-14T09:35:51.273Z",codex-toolchain-1114b,"Installed public SDK declarations in sdk/extension/command-options.d.ts document canonical camel-case keys, direct spelling normalization and required/unknown validation. Two synthetic pm-cli 2026.11.14 probes are upstream candidates, not filed: (1) a missing required flag yields PmCliError with exitCode 2 but code undefined and context {}, so exact message plus absent-code plus no-write witnesses replace handler-message assertions; (2) a declared required fromTracker plus undeclared typo or from_tracker is dispatched with both keys, despite unknown-option refusal being documented. Canonical handler reads ignore those undeclared values and remain correct if a future host refuses them first. Searches for extension required option code and unknown_option harness returned no issues. The npm artifact omits CHANGELOG.md; reviewed the exact v2026.11.14 source changelog through 2026.11.8, including all new Migrate notes. No setup-phase linked tests are added, preserving tracker-reader compatibility."
@@ -85,4 +91,5 @@ docs[5]{path,scope}:
   docs/decision-evidence.md,project
   docs/process-trainer.md,project
   README.md,project
+close_reason: RL adopted the host's canonical extension options and aligned its host floor and development toolchain.
 body: ""

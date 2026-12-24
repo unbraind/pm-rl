@@ -2,14 +2,21 @@ id: pm-rl-history-status-roles
 title: Use configured terminal status roles when projecting improver history
 description: "The existing projectImproverHistory implementation recognizes terminal events using literal closed, canceled and cancelled strings. Histories from trackers with custom terminal status registries can be omitted from the public improver dataset. The new proposer consumes sealed datasets and its public validation uses SDK roles; change the existing history builder separately with persisted-format compatibility coverage."
 type: Issue
-status: in_progress
+status: closed
 priority: 2
 tags[3]: follow-up,"gh:unbraind/pm-rl#175",status-registry
 created_at: "2026-11-04T21:26:37.249Z"
-updated_at: "2026-11-16T19:44:21.968Z"
+updated_at: "2026-12-24T15:34:17.662Z"
+closed_at: "2026-12-24T15:34:17.639Z"
+completed_at: "2026-11-16T23:07:46.000Z"
 author: codex-agent
 acceptance_criteria: Resolve terminal roles through the source tracker SDK status registry; preserve supported historical dataset behavior; verify randomized custom registries and non-git runtime consumers.
 parent: pm-rl-apvf
+release: v2026.11.14
+repro_steps: The description and the first comments of this item record how the problem was reproduced before the fix.
+resolution: Improver history used the pinned SDK status registry and kept released datasets readable in non-Git consumers.
+expected_result: The acceptance criteria of this item are met on main.
+actual_result: "Checked on main on 2026-12-23: improver-data.ts:121; test/history-status-roles.test.ts:100; test/history-status-roles.test.ts:139"
 comments[14]{created_at,author,text}:
   "2026-11-14T12:15:28.195Z",codex-rl-apvf-1114,"Main remeasurement passed 8/8 selected process/LM tests (zero failures, skips or cancellations), including two generations, process contention, SIGKILL recovery, cancellation, contamination and invalid checkpoints. The existing controller slices are delivered. Implement the outstanding configured-status collection criterion using the SDK status registry at the pinned source commit; preserve old sealed datasets and verify a fresh public non-git CLI run. No dependency pins or statistical thresholds change."
   "2026-11-14T12:27:11.123Z",codex-rl-apvf-1114,"Implementation reads status definitions from the same pinned Git tree as histories, resolves roles/aliases through the pinned SDK, and preserves legacy projection calls and sealed dataset formats. Added seeded registry/alias tests, real SDK file-container equivalence, pinned-versus-working-schema divergence, and non-git readers. Isolated behavioral reverts for literal improver terminals, literal dataset statuses, omitted registry forwarding, and working-tree registry reads all typecheck and fail their retained regression; restored tests pass. Existing loop transactions, leases, history-sealed verdicts and approval budgets remain authoritative; this read-only collection fix adds no second controller or budget store."
@@ -35,4 +42,5 @@ tests[2]{command,scope,timeout_seconds,pm_context_mode,workspace_context_mode,pr
 docs[2]{path,scope}:
   docs/history-status-roles-evidence.json,project
   docs/recursive-improver.md,project
+close_reason: Improver history used the pinned SDK status registry and kept released datasets readable in non-Git consumers.
 body: ""

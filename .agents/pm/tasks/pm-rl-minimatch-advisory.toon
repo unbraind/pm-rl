@@ -2,11 +2,13 @@ id: pm-rl-minimatch-advisory
 title: Triage development-only minimatch advisory GHSA-g3hv-75wg-m249
 description: "Default-branch Dependabot alert 2 reports transitive development dependency minimatch 10.2.6 in package-lock.json, affected below 11.0.1. Advisory: https://github.com/advisories/GHSA-g3hv-75wg-m249 ; alert: https://github.com/unbraind/pm-rl/security/dependabot/2 . Production audit on publication-fence source a450cdb reported zero vulnerabilities. Triage the Dependabot remediation separately, verify the resolved lockfile and development-tool impact, and preserve the feature branch dependency pins until that review. This is an advisory number, not GitHub issue 2."
 type: Task
-status: open
+status: canceled
 priority: 2
 tags[3]: dependency,follow-up,security
 created_at: "2026-10-31T13:48:38.079Z"
-updated_at: "2026-10-31T13:48:38.079Z"
+updated_at: "2026-12-24T15:34:23.471Z"
 author: codex-agent
 parent: pm-rl-review107later
+comments[1]{created_at,author,text}:
+  "2026-12-24T15:34:23.443Z",claude-orchestrator,"The development lock replaced minimatch 10.2.6 with 11.0.10, above the advisory's affected range. Evidence on main on 2026-12-23: package-lock.json:3585; .agents/pm/tasks/pm-rl-minimatch-advisory.toon"
 body: ""

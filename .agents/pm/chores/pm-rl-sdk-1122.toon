@@ -2,12 +2,18 @@ id: pm-rl-sdk-1122
 title: Adopt pm-cli 2026.11.24 host-aligned SDK behaviour
 description: "Companion: pm-cli-website-spus. Acceptance: pin the current first-party toolchain, align mutation guards and command fixtures with native dispatch, preserve published dependency notes, and record the scoped local gates and CI evidence."
 type: Chore
-status: in_progress
+status: closed
 priority: 2
 tags[1]: "gh:unbraind/pm-rl#191"
 created_at: "2026-11-24T15:34:45.963Z"
-updated_at: "2026-11-24T16:20:37.437Z"
+updated_at: "2026-12-24T15:34:28.259Z"
+closed_at: "2026-12-24T15:34:28.235Z"
+completed_at: "2026-11-24T18:14:27.000Z"
 author: codex-agent
+release: v2026.11.25
+resolution: "The pinned SDK adopted native guard and refusal handling, and the package recorded scoped and CI checks while keeping dependency notes."
+expected_result: The acceptance criteria of this item are met on main.
+actual_result: "Checked on main on 2026-12-23: test/index.test.ts:660; test/transfer-refusal.test.ts:98; .agents/pm/chores/pm-rl-sdk-1122.toon"
 comments[5]{created_at,author,text}:
   "2026-11-24T15:35:01.111Z",codex-agent,"Toolchain PR #191 fails in build:test before TAP because the guard fixture lacks actor and dry_run. Actions PR #198 fails changelog:check before tests from dependency-note drift. Plan: adopt the installed host contract, preserve the historical writer fixture, and verify the package changes with scoped gates."
   "2026-11-24T15:40:42.645Z",codex-agent,"The new host emits missing_required_option with the declared flag and still refuses before dispatch. Updated the shared regression witness to require the machine code while preserving the usage status, exact message and no-write assertions. The full local run was started at two workers. The committed quick-tier timing file alone totals 7505 measured file-seconds, over 62 minutes at two workers before full-depth cases. Scoped execution covers all intended callers."
@@ -30,4 +36,5 @@ tests[5]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   node --test --test-concurrency=2 --test-name-pattern=malformed.or.missing.inputs.fail.closed test/index.test.ts,project,codex-agent,"2026-11-24T16:18:11.386Z",local_mutation,deps/adopt-pm-cli-host-alignment-1122
 docs[1]{path,scope}:
   CHANGELOG.md,project
+close_reason: "The pinned SDK adopted native guard and refusal handling, and the package recorded scoped and CI checks while keeping dependency notes."
 body: ""

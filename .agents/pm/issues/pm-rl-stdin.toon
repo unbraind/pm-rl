@@ -2,13 +2,21 @@ id: pm-rl-stdin
 title: Allow SDK imports from valid Node stdin entrypoints
 description: The shared main-invocation guard resolves the stdin marker as a filesystem path during SDK import.
 type: Issue
-status: open
+status: closed
 priority: 3
 tags: []
 created_at: "2026-10-19T16:03:19.992Z"
-updated_at: "2026-10-19T16:03:19.992Z"
+updated_at: "2026-12-24T15:34:33.937Z"
+closed_at: "2026-12-24T15:34:33.914Z"
+completed_at: "2026-10-21T11:13:48.000Z"
 author: codex-agent
+release: v2026.07.31
+repro_steps: The description and the first comments of this item record how the problem was reproduced before the fix.
+resolution: "Trainer imports tolerated stdin and other non-file launchers, while strict release gates still refused genuinely missing entry paths."
+expected_result: The acceptance criteria of this item are met on main.
+actual_result: "Checked on main on 2026-12-23: scripts/script-launcher.ts:46; test/checkpoint-artifacts.test.ts:73"
 files[2]{path,scope}:
   scripts/script-launcher.ts,project
   process-bandit.ts,project
+close_reason: "Trainer imports tolerated stdin and other non-file launchers, while strict release gates still refused genuinely missing entry paths."
 body: "A valid Node stdin entrypoint has argv[1] equal to the literal dash. Importing the package entrypoint reaches referenceTrainerMain and isMainInvocation, which calls realpathSync on that dash and throws ENOENT. The same SDK import through node --input-type=module -e succeeds.\n\nReproduction from the package worktree:\n\n```sh\nprintf '%s\\n' \"import './index.ts';\" | node --input-type=module -\n```\n\nExpected: import completes without launching the reference trainer. Actual: import throws while resolving the stdin marker as a file. Keep the existing fail-closed behavior for genuinely missing script paths and its gate regressions. This distinct valid-stdin case was found while verifying PR 88 source hashes; it is outside the improver review fixes. The hash check succeeded through -e and all nine measured implementation hashes match."
