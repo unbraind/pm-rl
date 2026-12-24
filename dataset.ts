@@ -6,9 +6,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, posix } from "node:path";
 import { resolveRuntimeStatusRegistry, type PmSettings } from "@unbrained/pm-cli/sdk";
-import { normalizeStatusInput } from "@unbrained/pm-cli/sdk/runtime";
 import { hashJson, type JsonValue } from "./index.ts";
-import { calibratePrefixTarget, prefixInnerExample, projectHistoryPrefix, validateHistoryPrefix, validateLifecyclePrefix, type HistoryPrefix, type PrefixProjection, type TargetDistribution } from "./prefix-data.ts";
+import { calibratePrefixTarget, DEFAULT_DATASET_STATUS_REGISTRY, normalizeDatasetStatus, prefixInnerExample, projectHistoryPrefix, validateHistoryPrefix, validateLifecyclePrefix, type HistoryPrefix, type PrefixProjection, type TargetDistribution } from "./prefix-data.ts";
 
 /** Repository isolation roles; inner held-out items come only from the training repositories. */
 export const TRACKER_SPLITS = ["train", "inner-held-out", "meta-validation", "final-test"] as const;
@@ -64,21 +63,18 @@ export function historyBlobs(root: string, commit: string, paths: readonly strin
 }
 
 /** Extract the first terminal outcome from append-only history, excluding that outcome from its prefix. */
-export function trackerHistoryExample(history: string, repo: string, commit: string, item: string, registry = resolveRuntimeStatusRegistry({} as PmSettings["schema"])): TrackerExample | null {
+export function trackerHistoryExample(history: string, repo: string, commit: string, item: string, registry = DEFAULT_DATASET_STATUS_REGISTRY): TrackerExample | null {
   const prefix: string[] = [];
   for (const line of history.split("\n").filter(Boolean)) {
     const event = parseBoundedJson(line) as { patch?: readonly { path: string; value?: unknown; op?: string }[] };
     for (const patch of event.patch ?? []) {
       if (patch.path !== "/metadata/status" || patch.op === "remove") continue;
-      const status = normalizeStatusInput(patch.value, registry) ?? String(patch.value);
-      if (registry.terminal_statuses.has(status)) {
+      const { lifecycle, terminal } = normalizeDatasetStatus(patch.value, item, registry);
+      if (terminal) {
         if (prefix.length === 0) return null; // Imported terminal snapshots carry no predictive prefix.
         return { id: hashJson({ repo, item }), repo, commit, prefix,
-          label: registry.terminal_done_statuses.has(status) ? "completed" : "cancelled" };
+          label: lifecycle === "closed" ? "completed" : "cancelled" };
       }
-      const lifecycle = status === registry.open_status || registry.draft_statuses.has(status) ? "open"
-        : registry.blocked_statuses.has(status) ? "blocked" : status === registry.in_progress_status || registry.active_statuses.has(status) ? "in_progress" : status;
-      validateLifecyclePrefix([lifecycle]);
       prefix.push(lifecycle);
     }
   }
@@ -173,7 +169,7 @@ export function buildTrackerDataset(directories: readonly string[], output: stri
     const selected = paths.filter((name) => /^\.agents\/pm\/history\/[\w.-]+\.jsonl$/.test(name));
     const histories = historyBlobs(root, commit, selected);
     for (const [index, file] of selected.entries()) {
-      const projection = options.task === "history-prefix" ? projectHistoryPrefix(histories[index], repo, commit, file, seed) : null;
+      const projection = options.task === "history-prefix" ? projectHistoryPrefix(histories[index], repo, commit, file, seed, registry) : null;
       if (projection !== null) projections.push(projection);
       const example = options.task === "history-prefix" ? projection?.example ?? null : trackerHistoryExample(histories[index], repo, commit, file, registry);
       if (example !== null) examples.push(example);

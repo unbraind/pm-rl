@@ -32,10 +32,16 @@ target. The history-prefix target below has more headroom, without promising
 that this small learner can exploit it.
 
 The second tracker task predicts whether the time remaining until the first terminal
-transition is at or below a median fixed on fit items. Both `closed` and cancellation
-count as terminal. This task uses the public MIT source commits and repository roles
-sealed in `meta-live-evidence.json`. GitHub visibility, licence and commit reachability
-are verified again before reading history blobs. No hosted data is eligible.
+transition is at or below a median fixed on fit items. The SDK resolves lifecycle
+roles from the settings and schema in each pinned source commit. Custom statuses
+project to the released `open`, `in_progress`, and `blocked` feature vocabulary, and
+terminal roles establish the outcome window. A status without a recognized lifecycle
+role refuses with `dataset_unknown_status`, including the item ID and status.
+Released dataset identities include the original cancellation spellings in the
+next-lifecycle calibration. This task uses the public MIT source commits and
+repository roles sealed in `meta-live-evidence.json`. GitHub visibility, licence
+and commit reachability are verified again before reading history blobs. No hosted
+data is eligible.
 
 Four candidate targets are screened only within training repositories: next lifecycle
 state after the cut, an explicit return to `open` after first termination, initial item
@@ -61,7 +67,8 @@ items (1168 total); the final calibration and distributions above exclude them.
 
 One example comes from each eligible item. The cut is `hash(id, seed) mod
 first_terminal_event_index`, inclusive of that event and strictly before termination.
-Missing or invalid timestamps and negative durations are ineligible. The cut may use
+Missing or invalid cut timestamps, negative durations, and events dated after the
+cut within the visible prefix are ineligible. The cut may use
 future history to establish an eligible prediction point; only events through the cut
 become model inputs. Reopening and type are screening labels, never learner inputs.
 An item hash assigns one fifth of training-repository items to inner-held-out; the

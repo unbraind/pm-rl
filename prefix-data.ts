@@ -1,8 +1,34 @@
 import { parseBoundedJson } from "./tracker-record.ts";
 /** Public-history projections whose observables stop at one seeded event cut. */
 import assert from "node:assert/strict";
+import { basename } from "node:path";
+import { resolveRuntimeStatusRegistry, type PmSettings } from "@unbrained/pm-cli/sdk";
+import { createPmCliExpectedError, EXIT_CODE, normalizeStatusInput } from "@unbrained/pm-cli/sdk/runtime";
 import { hashJson } from "./index.ts";
 import type { TrackerExample } from "./dataset.ts";
+
+/** Default SDK roles for direct projections of histories without a source schema. */
+export const DEFAULT_DATASET_STATUS_REGISTRY = resolveRuntimeStatusRegistry({} as PmSettings["schema"]);
+
+/** Project snapshot lifecycle roles onto the serialized dataset vocabulary. */
+export function normalizeDatasetStatus(value: unknown, item: string, registry: ReturnType<typeof resolveRuntimeStatusRegistry>) {
+  const status = normalizeStatusInput(value, registry);
+  if (status !== undefined) {
+    if (registry.terminal_statuses.has(status)) {
+      // Released next-lifecycle calibration preserves both historical cancellation spellings.
+      const lifecycle = registry.terminal_done_statuses.has(status) ? "closed" : value === "cancelled" ? "cancelled" : "canceled";
+      return { status, lifecycle, terminal: true };
+    }
+    if (status === registry.open_status || registry.draft_statuses.has(status)) return { status, lifecycle: "open", terminal: false };
+    if (registry.blocked_statuses.has(status)) return { status, lifecycle: "blocked", terminal: false };
+    if (status === registry.in_progress_status || registry.active_statuses.has(status)) return { status, lifecycle: "in_progress", terminal: false };
+  }
+  const itemId = basename(item, ".jsonl");
+  const invalid = (JSON.stringify(value) ?? "undefined").replace(/^"|"$/g, "").slice(0, 128);
+  throw createPmCliExpectedError(`dataset_unknown_status: ${invalid} (item ${itemId})`, {
+    exitCode: EXIT_CODE.USAGE, context: { code: "dataset_unknown_status", item_id: itemId, details: { status: invalid } },
+  });
+}
 
 /** Bounded, identity-free inputs available before the future close event. */
 export interface HistoryPrefix {
@@ -37,24 +63,24 @@ export function validateLifecyclePrefix(prefix: readonly string[]): boolean {
 }
 
 /** Extract lifecycle and content changes without retaining author identities or raw public text. */
-export function projectHistoryPrefix(history: string, repo: string, commit: string, item: string, seed: number): PrefixProjection | null {
+export function projectHistoryPrefix(history: string, repo: string, commit: string, item: string, seed: number, registry = DEFAULT_DATASET_STATUS_REGISTRY): PrefixProjection | null {
   const events = history.split("\n").filter(Boolean).map((line) => parseBoundedJson(line) as {
     ts?: string; author?: string; op?: string; patch?: readonly { path: string; value?: unknown; op?: string }[];
   });
   const states = events.flatMap((event, index) => (event.patch ?? []).filter((patch) => patch.path === "/metadata/status" && patch.op !== "remove")
-    .map((patch) => ({ index, status: String(patch.value) })));
-  const terminal = states.find((state) => ["closed", "canceled", "cancelled"].includes(state.status));
-  validateLifecyclePrefix((terminal === undefined ? states : states.slice(0, states.indexOf(terminal))).map((state) => state.status));
+    .map((patch) => ({ index, ...normalizeDatasetStatus(patch.value, item, registry) })));
+  const terminal = states.find((state) => state.terminal);
   if (terminal === undefined || terminal.index === 0) return null;
   const id = hashJson({ repo, item });
   const cut = Number.parseInt(hashJson({ id, seed }).slice(0, 8), 16) % terminal.index;
-  const lifecycle = states.filter((state) => state.index <= cut).map((state) => state.status);
+  const lifecycle = states.filter((state) => state.index <= cut).map((state) => state.lifecycle);
   if (!validateLifecyclePrefix(lifecycle)) return null;
   const visible = events.slice(0, cut + 1);
   const first = Date.parse(events[0].ts ?? "");
   const now = Date.parse(events[cut].ts ?? "");
   const end = Date.parse(events[terminal.index].ts ?? "");
   if (![first, now, end].every(Number.isFinite) || now < first || end < now) return null;
+  if (visible.some((event) => Date.parse(String(event.ts)) > now)) return null;
   const fields: string[] = []; const words: number[] = []; let titleSeen = false; let descriptionSeen = false;
   for (const event of visible) for (const patch of event.patch ?? []) {
     const field = patch.path.split("/")[2];
@@ -71,8 +97,8 @@ export function projectHistoryPrefix(history: string, repo: string, commit: stri
     authors: prefixAuthorCount(visible),
   };
   return { example: { id, repo, commit, prefix: lifecycle, label: "fast", history: prefix },
-    remaining_ms: end - now, next_lifecycle: states.find((state) => state.index > cut)!.status,
-    reopened: String(states.some((state) => state.index > terminal.index && state.status === "open")),
+    remaining_ms: end - now, next_lifecycle: states.find((state) => state.index > cut)!.lifecycle,
+    reopened: String(states.some((state) => state.index > terminal.index && state.status === registry.open_status)),
     item_type: String(events.flatMap((event) => event.patch ?? []).find((patch) => patch.path === "/metadata/type")?.value ?? "unknown") };
 }
 
