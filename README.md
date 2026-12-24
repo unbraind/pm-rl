@@ -1151,19 +1151,17 @@ directory between the root and the leaf, and symlinked leaves (including
 dangling links). Links above the explicit root are permitted. Git metadata discovery
 and explicit filesystem locations establish roots; they are never identifier
 components. pm-rl's own reads and writes use these confined state boundaries;
-delayed effects and cleanup recheck their paths. The SDK lock checks tested
-with **2026.11.2** ([pm-cli#1647](https://github.com/unbraind/pm-cli/issues/1647)) confine lock
-acquisition at its directory validation boundaries: a pre-existing symlinked
-`locks` directory refuses with `lock_path_unsafe` and leaves no outside lock.
-pm-rl maps that SDK refusal to `rl_state_path_invalid` with exit code **2**.
-The original substitution at SDK `mkdir` also refuses without leaving a lock.
-A later directory replacement at the exclusive lock-file open is detected,
-but SDK 2026.11.2 leaves the empty lock file it created outside the tracker
-([pm-cli#1652](https://github.com/unbraind/pm-cli/issues/1652)). The file holds
-no lock contents. This is not an atomic no-outside-write guarantee; the broader
-[pm-rl-confined-sdk-locks](.agents/pm/tasks/pm-rl-confined-sdk-locks.toon)
-acceptance remains open. The native regressions and this limit are pinned in
-`test/sdk-lock-confinement.test.ts`.
+delayed effects and cleanup recheck their paths. The SDK refuses a symlinked
+`locks` directory with `lock_path_unsafe`. pm-rl maps that refusal to
+`rl_state_path_invalid` with exit code **2**. With **2026.12.24** and usable
+Linux procfs, the SDK anchors acquisition to the verified directory. In
+`test/sdk-lock-confinement.test.ts`, replacing `locks` at the exclusive open
+still produces a typed refusal and leaves the foreign directory unchanged.
+Any residue belongs to the original directory. Older hosts and the pathname
+fallback can still leave an empty lock at the replacement target
+([pm-cli#1652](https://github.com/unbraind/pm-cli/issues/1652)).
+The broader [pm-rl-confined-sdk-locks](.agents/pm/tasks/pm-rl-confined-sdk-locks.toon)
+acceptance also covers fencing and release and remains open.
 State refusals have
 codes `rl_identifier_invalid` or `rl_state_path_invalid` and a `required` remedy:
 use the documented identifier or restore ordinary state directories. Shorten

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { mock, test } from "node:test";
 import { PmClient } from "@unbrained/pm-cli/sdk/core";
 import { acquireLock, acquireLockLease, EXIT_CODE, init, isPmCliExpectedError } from "@unbrained/pm-cli/sdk/runtime";
@@ -52,20 +52,29 @@ for (const name of ["lock", "lease", "transaction"] as const) {
   });
 }
 
-test("SDK late-open replacement refuses but retains its stray empty lock (upstream limitation)", async () => {
+test("SDK late-open replacement refuses without touching the foreign directory", { skip: process.platform !== "linux" && "Requires Linux procfs lock binding" }, async () => {
   const root = mkdtempSync(join(tmpdir(), "rl-sdk-late-swap-"));
   try {
     const state = join(root, "state"), outside = join(root, "outside"); mkdirSync(state); mkdirSync(outside);
+    const sentinel = join(outside, "sentinel");
+    writeFileSync(sentinel, "retain foreign bytes");
     const locks = join(state, "locks"), saved = join(state, "saved-locks"), open = fs.open; let swapped = false;
     const hook = mock.method(fs, "open", async (...args: Parameters<typeof open>) => {
-      if (!swapped && args[0] === join(locks, "confined.lock") && args[1] === "wx") {
-        swapped = true; await fs.rename(locks, saved); symlinkSync(outside, locks, "dir");
+      // Intercept the exclusive create whether its parent is a pathname or a directory descriptor.
+      if (!swapped && args[1] === "wx" && basename(String(args[0])) === "confined.lock") {
+        swapped = true;
+        await fs.rename(locks, saved);
+        symlinkSync(outside, locks, "dir");
       }
       return open(...args);
     });
-    try { await assert.rejects(acquireLock(state, "confined", 30, "lock-test", false, false, 0), refusal("lock_path_unsafe", EXIT_CODE.CONFLICT)); }
+    let outcome: unknown;
+    try { outcome = await acquireLock(state, "confined", 30, "lock-test", false, false, 0).catch((error: unknown) => error); }
     finally { hook.mock.restore(); }
-    assert.ok(swapped); assert.deepEqual(readdirSync(outside), ["confined.lock"]); assert.equal(readFileSync(join(outside, "confined.lock")).length, 0);
+    assert.ok(swapped, "the directory swap must reach the exclusive lock open");
+    assert.deepEqual(readdirSync(outside), ["sentinel"], "the replacement directory must contain no stray lock");
+    assert.equal(readFileSync(sentinel, "utf8"), "retain foreign bytes");
+    assert.ok(refusal("lock_path_unsafe", EXIT_CODE.CONFLICT)(outcome), String(outcome));
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
