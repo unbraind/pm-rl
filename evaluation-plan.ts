@@ -7,12 +7,13 @@ import { createCausalEvaluationArtifact, evaluationBirthIdentity, validateCausal
 import { listMutationEvents } from "@unbrained/pm-cli/sdk";
 import { dirname } from "node:path";
 import { createPmCliExpectedError, EXIT_CODE, isPmCliExpectedError, readSettings } from "@unbrained/pm-cli/sdk/runtime";
-import { withWriteHistoryFence, createVerifiedItem, extractGenerationSpec, generationProvenance, hashJson, readCompleteLoopItem, captureDecisionInputs, verifyTerminalEvaluationReceipt, verifyDecisionEvidence, type JsonValue } from "./index.ts";
+import { withWriteHistoryFence, createVerifiedItem, extractGenerationSpec, generationProvenance, hashJson, readCompleteLoopItem, captureDecisionInputs, verifyTerminalEvaluationReceipt, verifyDecisionEvidence, verifyCompletedDecisionReceipt, readLoopPanelPhase, replayLoopPanelCandidate, verifyLoopPanelReport, type JsonValue } from "./index.ts";
 import { decidePromotion, type PromotionCriterion, type PromotionDecision } from "./promotion.ts";
 import { enforceShadowComparison, shadowEvidenceIds } from "./shadow.ts";
 import { rethrowOperationalRead } from "./refuse.ts";
-import { canonicalizeEvaluationContext, canonicalizeGenerationSpec, canonicalizeIdentifier, type GenerationSpec, type ScoreRecord, type EvaluationEvidence } from "./lineage.ts";
+import { canonicalizeEvaluationContext, canonicalizeGenerationSpec, canonicalizeIdentifier, canonicalizeScoreRecord, parseScoreRecord, type GenerationSpec, type ScoreRecord, type EvaluationEvidence } from "./lineage.ts";
 import { readSeries } from "./series.ts";
+import { LOOP_PANEL_SELECTION, loopPanelReceipt, loopPanelReceiptIds, refuseLoopPanelDrift, rethrowLoopPanelDrift } from "./loop-panel.ts";
 
 /** Stable refusals available to SDK consumers and CLI agents. */
 export type EvaluationPlanRefusal = "eval_plan_invalid" | "eval_plan_drift" | "eval_plan_late" | "eval_plan_missing" | "eval_plan_evidence" | "eval_plan_stopping" | "eval_plan_refused" | "eval_unit_regression" | CohortRefusal | JsonEncodingRefusal;
@@ -121,7 +122,10 @@ function refuseUnitRegression(record: string, guard: NonNullable<EvaluationPlanR
 
 /** Strict bounded schema shared by stored promotion receipts and evaluator-produced graphs. */
 export function parseEvaluationEvidence(value: unknown): EvaluationEvidence {
-  const row = object(value, ["format", "comparison", "inputs", "digest"]);
+  const keys = ["format", "comparison", "inputs", "digest"];
+  const panel = value !== null && typeof value === "object" && Object.hasOwn(value, "loop_panel");
+  const row = object(value, panel ? [...keys, "loop_panel"] : keys);
+  if (panel && (row.format !== "pm-rl/evaluation-evidence/1" || row.loop_panel !== true)) refuse("eval_plan_evidence");
   if ((row.format !== "pm-rl/evaluation-evidence/1" && row.format !== "pm-rl/evaluation-evidence/2") || typeof row.comparison !== "string" || !/^[a-f0-9]{64}$/.test(row.comparison) || !Array.isArray(row.inputs) || row.inputs.length === 0 || row.inputs.length > 10_000) refuse("eval_plan_evidence");
   const inputs = Array.from(row.inputs, (input) => {
     const ref = object(input, input !== null && typeof input === "object" && Object.hasOwn(input, "at") ? ["id", "digest", "at"] : ["id", "digest"]);
@@ -131,7 +135,7 @@ export function parseEvaluationEvidence(value: unknown): EvaluationEvidence {
     return { id: ref.id, digest: ref.digest, ...(ref.at === undefined ? {} : { at: ref.at as string }) };
   });
   if (new Set(inputs.map((input) => input.id)).size !== inputs.length) refuse("eval_plan_evidence");
-  const body = { format: row.format as EvaluationEvidence["format"], comparison: row.comparison, inputs };
+  const body = { format: row.format as EvaluationEvidence["format"], ...(panel ? { loop_panel: true as const } : {}), comparison: row.comparison, inputs };
   if (row.digest !== hashJson(body as unknown as JsonValue)) refuse("eval_plan_evidence");
   return { ...body, digest: row.digest as string };
 }
@@ -151,8 +155,12 @@ function hashDecisionIdentity(item: Pick<GetResult["item"], "id" | "type" | "bod
     ...(item.type === "Run" ? { environment: item.environment ?? null, policy: item.component ?? null, metrics: readSeries((item.notes ?? []).map((note) => note.text)).events as unknown as JsonValue } : {}) });
 }
 /** Seal precisely the records read by this execution, including history-only collection sources. */
-export function evaluationEvidence(comparison: string, inputs: readonly GetResult["item"][], versions?: ReadonlyMap<string, string>): EvaluationEvidence {
-  const body = { format: "pm-rl/evaluation-evidence/1" as const, comparison, inputs: inputs.map((item) => ({ id: item.id, digest: evaluationInputDigest(item, comparison), ...(versions === undefined ? {} : { at: versions.get(item.id)! }) })).sort((a, b) => Buffer.compare(Buffer.from(a.id), Buffer.from(b.id))) };
+export function evaluationEvidence(comparison: string, inputs: readonly GetResult["item"][], versions?: ReadonlyMap<string, string>, panel = false): EvaluationEvidence {
+  return sealEvaluationInputs(comparison, inputs.map((item) => ({ id: item.id, digest: evaluationInputDigest(item, comparison), ...(versions === undefined ? {} : { at: versions.get(item.id)! }) })), panel);
+}
+/** Seal a complete citation set in canonical SDK identity order. */
+function sealEvaluationInputs(comparison: string, inputs: EvaluationEvidence["inputs"], panel: boolean): EvaluationEvidence {
+  const body = { format: "pm-rl/evaluation-evidence/1" as const, ...(panel ? { loop_panel: true as const } : {}), comparison, inputs: [...inputs].sort((a, b) => Buffer.compare(Buffer.from(a.id), Buffer.from(b.id))) };
   return parseEvaluationEvidence({ ...body, digest: hashJson(body as unknown as JsonValue) });
 }
 /** Reject unknown keys so no apparent design choice disappears from comparison identity. */
@@ -231,6 +239,12 @@ export function validateEvaluationIdentities(plan: EvaluationPlan, mode: Validat
 function evaluationPlanBody(plan: EvaluationPlan): string { return encodeBoundedJson({ plan, incumbent_version: plan.incumbent_version }); }
 /** Preview and persistence use the same complete evidence-envelope encoding contract. */
 function evaluationResultBody(comparison: string, observations: readonly EvaluationObservation[]): string { return encodeBoundedJson({ comparison, observations }); }
+/** Require the sealed fixed result to contain the exact observations from replay. @internal */
+export async function verifyFixedObservations(client: PmClient, candidate: string, comparison: string, observations: readonly EvaluationObservation[]): Promise<void> {
+  const id = `${evaluationPlanId(candidate)}-result`;
+  const result = await optionalItem(client, id);
+  if (result?.affected_version !== hashJson({ comparison, observations: normalizedObservations(observations) } as unknown as JsonValue)) refuse("eval_plan_drift", id);
+}
 /** A stable candidate reservation prevents changing the plan for the same generation. */
 export function evaluationPlanId(candidate: string, mode: ValidationMode = "read"): string { return schemaIdentity(`${label(candidate, "item", mode)}-evaluation-plan`, "item", mode); }
 /** Share the complete future decision-slot schedule with actual readers and writers. @internal */
@@ -750,17 +764,32 @@ export async function readEvaluationDecision(client: PmClient, candidate: string
     if (upstream !== undefined) await verifyDecisionEvidence(client, upstream);
   }
   const inputs = projected === undefined ? captured.inputs : [...captured.inputs, projected];
-  const evidence = captured.value.registered === null ? null : evaluationEvidence(captured.value.registered.comparison, inputs);
   const canonicalCandidate = captured.value.registered?.plan.candidate ?? candidate;
   const candidateItem = inputs.find((item) => item.id === canonicalCandidate && item.type === "Generation");
   if (projected === undefined && candidateItem !== undefined && captured.value.registered !== null) await verifyTerminalEvaluationReceipt(client, candidateItem);
   const retained = candidateItem === undefined ? undefined : extractGenerationSpec(String(candidateItem.body), "Promotion evidence").evaluation_evidence;
+  const expected = retained ?? (prospective === undefined ? undefined : extractGenerationSpec(String(prospective.body), "Prospective evaluation evidence").evaluation_evidence);
+  inputs.push(...await readLoopPanelCitations(client, canonicalCandidate, expected));
+  const evidence = captured.value.registered === null ? null : evaluationEvidence(captured.value.registered.comparison, inputs, undefined, expected?.loop_panel);
   if (retained !== undefined && evidence?.digest !== retained.digest) {
-    const expected = new Map(retained.inputs.map((input) => [input.id, input.digest]));
-    const changed = evidence?.inputs.find((input) => expected.get(input.id) !== input.digest)?.id ?? retained.inputs.find((input) => !evidence?.inputs.some((current) => current.id === input.id))?.id;
+    const digests = new Map(retained.inputs.map((input) => [input.id, input.digest]));
+    const changed = evidence?.inputs.find((input) => digests.get(input.id) !== input.digest)?.id ?? retained.inputs.find((input) => !evidence?.inputs.some((current) => current.id === input.id))?.id;
     refuse("eval_plan_drift", changed ?? canonicalCandidate);
   }
   return { ...captured.value, evidence };
+}
+
+/** Recheck the live and certified history of every cited loop promotion phase. @internal */
+export async function readLoopPanelCitations(client: PmClient, candidate: string, evidence?: EvaluationEvidence): Promise<GetResult["item"][]> {
+  if (evidence?.loop_panel !== true) return [];
+  return Promise.all(loopPanelReceiptIds(candidate).map(async (id) => {
+    try {
+      const { item } = await readCompleteLoopItem(client, id);
+      if (!evidence.inputs.some((input) => input.id === id && input.digest === evaluationInputDigest(item, evidence.comparison))) refuseLoopPanelDrift(id);
+      await verifyCompletedDecisionReceipt(client, id, storedJson(item.body) as Record<string, unknown>);
+      return item;
+    } catch (error) { return rethrowLoopPanelDrift(error, id); }
+  }));
 }
 /** Gate CLI, controller and recovery promotions through the same read-derived evidence graph. */
 export async function enforceEvaluationPlan(client: PmClient, candidate: string, score: ScoreRecord): Promise<void> {
@@ -772,12 +801,33 @@ export async function enforceEvaluationDecision(client: PmClient, candidate: str
   if (decision.registered === null) return undefined;
   if (decision.report === null) refuse("eval_plan_missing", decision.registered.id);
   const prefix = label((await identifierClient(client).config("project", "get", "id_prefix")).nested_setting!.value);
+  if (decision.registered.plan.selection === LOOP_PANEL_SELECTION) {
+    const replay = await replayLoopPanelCandidate(client, decision.registered);
+    if (replay !== null) {
+      const { id, comparison, plan } = decision.registered;
+      const primary = parseScoreRecord(replay.primary, "primary held-out score");
+      if (hashJson(canonicalizeScoreRecord(primary, prefix) as unknown as JsonValue) !== hashJson(canonicalizeScoreRecord(score, prefix) as unknown as JsonValue)) refuse("eval_plan_evidence");
+      const phase = await readLoopPanelPhase(client, plan.candidate, replay.marker);
+      if (phase === null || phase.receipt === null) refuse("eval_plan_missing", id);
+      verifyLoopPanelReport(phase.receipt, loopPanelReceipt(plan.population, decision.report));
+      await verifyFixedObservations(client, plan.candidate, comparison, replay.observations);
+      if (hashJson(decision.report.verdict as unknown as JsonValue) !== hashJson(decision.report.aggregate_verdict as unknown as JsonValue)) verifyEvaluationVerdict(decision.registered, decision.report);
+      const receipts = [...replay.primaryReceipts, phase.item];
+      const ids = loopPanelReceiptIds(plan.candidate);
+      return sealEvaluationInputs(comparison, [...decision.evidence!.inputs.filter((input) => !ids.includes(input.id)),
+        ...receipts.map((item) => ({ id: item.id, digest: evaluationInputDigest(item, comparison) }))], true);
+    }
+  }
   verifyEvaluationScore(decision.registered, decision.report, score, prefix);
   return decision.evidence!;
 }
 /** Keep promotion score bindings identical for fixed and sequential evidence. */
 function verifyEvaluationScore(registered: RegisteredEvaluationPlan, report: EvaluationPlanReport, score: ScoreRecord, prefix: string): void {
   if (score.objective !== registered.plan.objective || score.objective_version !== registered.plan.objective_version || canonicalizeEvaluationContext(score.evaluation_context, prefix) !== canonicalizeEvaluationContext(registered.plan.evaluation_context, prefix) || score.direction !== registered.plan.direction || score.seed_set !== registered.comparison || score.scale !== registered.plan.reward_bounds[1] - registered.plan.reward_bounds[0] || score.value !== report.candidate_mean) refuse("eval_plan_evidence");
+  verifyEvaluationVerdict(registered, report);
+}
+/** Keep every nonaggregate refusal in force for a certified loop panel. */
+function verifyEvaluationVerdict(registered: RegisteredEvaluationPlan, report: EvaluationPlanReport): void {
   if (report.verdict.decision !== "promote") {
     if (report.verdict.code === "eval_unit_regression") refuseUnitRegression(registered.id, report.unit_guard!);
     refuse(report.verdict.code === "eval_cohort_samples" || report.verdict.code === "eval_cohort_regression" ? report.verdict.code : "eval_plan_refused");

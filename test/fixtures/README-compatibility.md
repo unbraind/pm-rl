@@ -30,6 +30,16 @@ writer with a fresh non-git tracker directory and the fixture JSON output path.
 Verify the archive integrity and scan generated text for private paths before
 committing. Do not replace the published runtime with the working-tree module.
 
+`released-loop-panel.json` captures a separate, non-git tracker stopped just
+after primary evaluation by the published `pm-rl@2026.12.22` archive. It also
+retains that archive's expected resume report and promoted Generation body.
+To regenerate, copy `released-loop-panel-writer.ts` with its two
+`../../index.ts` imports redirected to that archive's `dist/index.js`. Run the
+copied writer from the repository root with the extracted package directory,
+the archive integrity and the fixture destination as arguments. The reader
+compares the current resume output and retained receipt bytes to this fixture
+without running the writer.
+
 Targeted checks:
 
 ```sh

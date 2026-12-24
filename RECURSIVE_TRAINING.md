@@ -2,6 +2,55 @@
 
 Status: the persisted bounded loop is implemented as `pm rl loop run` ([`pm-rl-hjg1`](.agents/pm/features/pm-rl-hjg1.toon)): one command executes collect → train → evaluate → compare against the promoted baseline → promote or reject over the built-in deterministic contextual bandit, records every generation as real tracker items (a collection Run with per-sample metric notes, a Generation item with the derived configuration and full provenance, refusal reasons as item history), promotes only through the existing transactional contamination- and budget-checked gate, derives the next generation's learning rate and evaluation episode count deterministically from the previous evaluation results, and terminates on its own hard bounds — generation limit, total sample budget, unchanged checkpoint, training-to-evaluation gap above `maximum_gap`, statistical gate refusal, or an exhausted approved promotion budget. Durable continuation is implemented in [pm-rl-od32](.agents/pm/features/pm-rl-od32.toon): SDK controller leases, shared worktree launch authority, persisted replay, status/resume commands and signal recovery. [pm-rl-qhz2](.agents/pm/features/pm-rl-qhz2.toon) adds real per-question temperature/bias gradient updates over a frozen System One model; [pm-rl-ip21](.agents/pm/features/pm-rl-ip21.toon) records CPU-only live tev1 generations with retained canonical checkpoints, per-query PM receipts and a 15-minute whole-run deadline. See [the measured adapter contract](docs/durable-systemone-validation.md). [pm-rl-upe0](.agents/pm/features/pm-rl-upe0.toon) adds a real bounded TypeScript causal LM with frozen copy-pretrained weights, REINFORCE LoRA updates, canonical disk checkpoints and verified successor collection. [LM validation](docs/lm-adapter.md) records three real CLI generations and held-out improvement; criterion 2 is met for this CPU adapter. Opted-in remote endpoint receipts recover the HTTP-to-PM commit window in [pm-rl-9nlg](.agents/pm/issues/pm-rl-9nlg.toon). [pm-rl-shgm](.agents/pm/features/pm-rl-shgm.toon) implements the durable local process bandit adapter, staged crash-safe completion receipts and atomic approved resource reservations. [Process validation](docs/process-trainer.md) records two external generations. [pm-rl-mjo5](.agents/pm/tasks/pm-rl-mjo5.toon) adds Docker Compose execution of the same process contract, with real container death, cancellation, contention and two-generation successor drills.
 
+## Fixed downstream workflow panel
+
+The [complete bandit configuration](examples/loop-bandit-panel.json) declares
+two fixed cases for two workflows. With the package installed, run it against
+an approval Decision whose body contains a fenced `json` block with
+`{"permitted_promotions":2}`.
+
+```sh
+pm rl loop run workflow-demo --file node_modules/pm-rl/examples/loop-bandit-panel.json --approval workflow-approval --json
+pm rl loop resume workflow-demo --approval workflow-approval --json
+```
+
+Give each case a unique `id`, a workflow `unit`, and the usual bandit feature
+and action rewards. Vector policies also require matching `features`. The
+loop rejects any case that shares an identity or feature-and-reward content
+with collection or primary held-out data. Set `samples` to the exact number
+of cases and give an explicit `max_unit_regression` in reward units. A bound
+of zero permits equality for every workflow.
+
+Before collection, the loop declares a fixed comparison against the current
+incumbent. After a primary pass it computes one pair of expected rewards per
+case and rounds each reward once to 12 decimal places. The existing exact
+per-workflow guard checks that no workflow mean loses
+more than the bound. The primary held-out gate still decides whether the
+candidate has sufficient evidence of improvement. The downstream verdict
+does not feed the next generation's configuration.
+
+Each assessed pair counts once against `budget` and `samples_consumed`, even
+when the panel refuses. Here each complete generation uses 256 collection
+samples plus two pairs. The approval Decision accounts for each successful
+promotion once. A primary refusal uses zero panel pairs. Insufficient
+remaining budget stops with `downstream_panel_refused` and
+`downstream_panel.code: "loop_panel_budget"`. A workflow loss beyond the
+bound records `eval_unit_regression`. The primary score and seed-set digest
+remain in the Generation. The durable panel phase separately records the
+design digest, generation-specific comparison digest and candidate mean.
+Promotion rebuilds the exact design from the certified loop seed and replays
+the primary score. Its decision evidence cites the training, primary evaluation
+and downstream phase receipts. Decision reads, policy cards and recovery
+refuse a missing or changed receipt with `loop_panel_drift`. Status and resume
+charge an unfinished panel's published result only after the loop starts that
+phase and verifies the exact replayed observations within budget.
+
+This panel measures only the declared workflows. Losses can average out
+within a workflow. Reusing the same panel across generations can expose its
+verdict to adaptive selection. Use fresh independent cases for a separate
+confirmation of transfer. Process, LM and System One trainers refuse
+`downstream_panel` with `loop_panel_unsupported_trainer`.
+
 ## Budget authority at the first collection
 
 The controller writes the canonical SDK Decision ID to

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Other
+
+- Bind a separate downstream evaluation panel to built-in trainer receipts ([pm-rl-loop-panel](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-loop-panel.toon))
+
 ## 2026.12.24 - 2026-12-24
 
 ### Other

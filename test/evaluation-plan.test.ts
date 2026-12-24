@@ -49,6 +49,43 @@ async function workspace() {
 /** A held-out score for the planned objective and comparison context. */
 function score(overrides: Partial<ScoreRecord> = {}): ScoreRecord { return { objective: "episode_return", objective_version: "v1", evaluation_context: "held-out", direction: "maximize", seed_set: evaluationComparison(plan()), scale: 1, value: 1, ...overrides }; }
 
+test("loop panel round 2: ordinary fixed evidence keeps a collection Run with a panel-like name", async () => {
+  const { client } = await workspace();
+  const p = plan();
+  const registered = await registerEvaluationPlan(client, p);
+  const body = { ...spec(p.incumbent, [`${p.candidate}-step-panel`]), evaluation_plan: registered.comparison };
+  const candidate = await generation(client, p.candidate, body);
+  await recordPlanEvaluation(client, p.candidate, observations());
+  const { evidence } = await readEvaluationDecision(client, p.candidate);
+  assert.ok(evidence?.inputs.some((input) => input.id === `${p.candidate}-step-panel`));
+  const prospective = { ...candidate, body: `\`\`\`json\n${JSON.stringify({ ...body, evaluation_evidence: evidence })}\n\`\`\`` };
+  assert.deepEqual((await readEvaluationDecision(client, p.candidate, true, prospective)).evidence, evidence);
+});
+
+test("loop panel review: a hand-written candidate cannot exempt a protected cohort", async () => {
+  const { client } = await workspace();
+  const manualSeed = { ...spec(), training_config: { configuration: { downstream_panel: {} } } };
+  await generation(client, "rl-manual-seed", manualSeed);
+  const p = plan({ candidate: "rl-manual-g1", incumbent: "rl-manual-seed", incumbent_version: hashJson(generationProvenance(manualSeed)),
+    selection: "all-loop-panel-cases", population: "manual-design",
+    protected_cohorts: [{ id: "critical", members: ["item-0"], min_units: 1, max_regression: 0 }] });
+  const registered = await registerEvaluationPlan(client, p);
+  const rows = observations(p);
+  rows[0] = { id: "item-0", candidate: 0, incumbent: 1 };
+  const outcome = evaluatePlan(p, rows);
+  assert.equal(outcome.verdict.decision, "refuse");
+  assert.equal(outcome.cohorts?.[0].code, "eval_cohort_regression");
+  const primary = score({ seed_set: registered.comparison, value: outcome.candidate_mean });
+  const marker = { plan_digest: p.population, primary_score: { ...primary } };
+  await generation(client, p.candidate, { ...spec(p.incumbent), evaluation_plan: registered.comparison, training_config: { downstream_panel: marker } });
+  await recordPlanEvaluation(client, p.candidate, rows);
+  const key = `${p.candidate}-step-panel`;
+  const result = { plan_digest: p.population, comparison_digest: registered.comparison, candidate_mean: outcome.candidate_mean, samples: outcome.observations, code: null, reason: null };
+  await client.create({ id: key, type: "Decision", title: "Hand-written panel receipt",
+    body: JSON.stringify({ key, format: "pm-rl/loop-step/1", state: "complete", input: hashJson(marker), result, digest: hashJson(result) }) });
+  await assert.rejects(enforceEvaluationPlan(client, p.candidate, primary), refusal("eval_cohort_regression"));
+});
+
 test("transient creation-history read failures leave evaluation plans retryable", async () => {
   const w = await workspace(); const registered = await registerEvaluationPlan(w.client, plan());
   const get = w.client.get.bind(w.client); let fail = true;

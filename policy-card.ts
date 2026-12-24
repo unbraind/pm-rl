@@ -6,7 +6,7 @@ import { createPmCliExpectedError, EXIT_CODE, isPmCliExpectedError } from "@unbr
 import { canonicalJson, createOrReadIdentical, hashJson, extractGenerationSpec, generationProvenance, readCompleteLoopItem, firstDecisionSnapshot, readDecisionSnapshot, verifyDecisionSnapshots, verifyDecisionEvidence, verifyCompletedDecisionReceipt, verifyTerminalEvaluationReceipt, type JsonValue } from "./index.ts";
 import { canonicalizeIdentifier, canonicalizeGenerationSpec, type GenerationSpec, type EvaluationEvidence } from "./lineage.ts";
 import { readSeries } from "./series.ts";
-import { optionalItem, enforceEvaluationPlan, readEvaluationDecision, parseEvaluationEvidence, evaluationInputDigest, decisionSnapshotDigest } from "./evaluation-plan.ts";
+import { optionalItem, enforceEvaluationPlan, readEvaluationDecision, parseEvaluationEvidence, evaluationInputDigest, decisionSnapshotDigest, readLoopPanelCitations } from "./evaluation-plan.ts";
 import { rethrowOperationalRead, rethrowProvenanceRead } from "./refuse.ts";
 
 /** Stable agent-facing refusal reasons; messages and context include a concrete remedy. */
@@ -298,7 +298,7 @@ async function cardDecisionInputs(client: PmClient, item: CardItem, plan: GetRes
       if (retained !== undefined && retained.digest !== decision.evidence?.digest) refuse("card_drift", item.id);
       return { ids: decision.evidence!.inputs.map((input) => input.id).filter((id) => id !== item.id), graph: decision.evidence! };
     } catch (error) {
-      if (isPmCliExpectedError(error) && error.context.code === "loop_write_conflict") throw error;
+      if (isPmCliExpectedError(error) && ["loop_write_conflict", "loop_panel_drift"].includes(String(error.context.code))) throw error;
       rethrowOperationalRead(error);
       // rethrowOperationalRead returns only for expected errors; all native errors escape above.
       refuse("card_drift", String(error.context.item_id ?? item.id));
@@ -470,6 +470,9 @@ export async function replayPolicyCard(client: PmClient, value: unknown): Promis
     if (typeof ref.at !== "string") refuse("card_invalid");
     const entry = await snapshot(client, identity(ref.id), ref.at);
     if (entry.citation.digest !== ref.digest) refuse("card_drift");
+    if (items.length === 0 && entry.item.type === "Generation") {
+      await readLoopPanelCitations(client, subject, extractGenerationSpec(String(entry.item.body), "Replayed receipt").evaluation_evidence);
+    }
     results.push(entry.citation); items.push(entry.item);
   }
   if (results[0].id !== subject || new Set(results.map((row) => row.id)).size !== results.length) refuse("card_invalid");
