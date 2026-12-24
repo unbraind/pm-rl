@@ -23,7 +23,8 @@ of zero permits equality for every workflow.
 
 Before collection, the loop declares a fixed comparison against the current
 incumbent. After a primary pass it computes one pair of exact expected rewards
-per case. The existing per-workflow guard checks that no workflow mean loses
+per case. Actions with equal rewards produce exactly that reward for both
+policies. The existing per-workflow guard checks that no workflow mean loses
 more than the bound. The primary held-out gate still decides whether the
 candidate has sufficient evidence of improvement. The downstream verdict
 does not feed the next generation's configuration.
@@ -37,7 +38,11 @@ remaining budget stops with `downstream_panel_refused` and
 bound records `eval_unit_regression`. The primary score and seed-set digest
 remain in the Generation. The durable panel phase separately records the
 design digest, generation-specific comparison digest and candidate mean.
-Resume verifies the seed, comparison, paired result and phase receipt.
+Promotion rebuilds the exact design from the certified loop seed and replays
+the primary score. Its decision evidence cites the panel phase receipt, so
+evaluation reads and policy cards require the same receipt. Status and resume
+charge an unfinished panel's published result only after the loop starts that
+phase and verifies the exact replayed observations within budget.
 
 This panel measures only the declared workflows. Losses can average out
 within a workflow. Reusing the same panel across generations can expose its

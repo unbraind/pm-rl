@@ -6,7 +6,7 @@ status: closed
 priority: 3
 tags[1]: follow-up
 created_at: "2026-11-20T03:24:12.589Z"
-updated_at: "2026-12-24T07:10:27.406Z"
+updated_at: "2026-12-24T07:32:08.810Z"
 deadline: "2026-12-24T00:00:00.000Z"
 closed_at: "2026-12-24T07:10:27.394Z"
 completed_at: "2026-12-24T07:10:27.394Z"
@@ -17,12 +17,14 @@ parent: pm-rl-apvf
 resolution: The loop registers a fixed comparison before collection and applies the existing per-workflow guard after the primary gate
 expected_result: "Passing and failing downstream evidence is exercised through real loop runs and resume, with both identities, contamination checks, limits and approval"
 actual_result: "Command-level tests, 23 break-it checks and a run of the packed example confirm it"
-comments[5]{created_at,author,text}:
+comments[7]{created_at,author,text}:
   "2026-12-24T06:38:31.681Z",codex-sol,"The fixed-plan lifecycle already binds members to a candidate and incumbent, verifies birth history, and replays its paired result. The exact per-unit regression guard and promotion transaction are reusable. compare.ts renders metric and configuration differences, and sequential-evaluation.ts supplies a separate reviewed stopping method. I will use fixed paired expected rewards for the in-process bandit and keep downstream results out of the learning schedule. Process, LM and System One need separate evaluation contracts."
   "2026-12-24T06:50:34.719Z",codex-sol,"The panel compares bounded expected rewards on one fixed pair per case. The primary score still supplies the improvement decision and successor schedule. The same candidate carries both identities, and paired cases count against remaining loop samples only after the primary pass. The existing approval Decision counts successful promotions. The published 2026.12.22 archive authored an interrupted no-panel tracker and its expected continuation."
   "2026-12-24T07:02:57.889Z",codex-sol,"The linked snapshot run passed 11 tests with zero failures or skips. The published compatibility fixture resumed with byte-identical report and Generation data. The example's first primary score is 0.5231 and its separate paired mean is 0.515973431577781 over two cases. The offline pack contains the downstream runtime and example. Typecheck, build, build:test, lint, docstring, duplication, and changelog checks passed."
   "2026-12-24T07:05:07.468Z",codex-sol,"Final verification passed: 11 linked snapshot tests, 16 in-process tests for scoped coverage and three focused post-review controls. All 23 break-it variants failed their intended test with the runtime restored for controls. They covered both gates, primary score and schedule isolation, approval and sample bounds, resumed charging, missing or tampered evidence, immutable configuration, case disjointness and order, trainer scope, and released no-panel identity. Scoped coverage measured 70.47% lines, 69.82% branches, 68.41% functions and 62.95% statements across the four changed runtime files, with 100% in all four dimensions for loop-panel.ts. Full-suite coverage remains for CI. Process, LM and System One are explicitly unsupported in this slice. Repeated verdict exposure remains adaptive reuse."
   "2026-12-24T07:10:24.148Z",claude-orchestrator,"Orchestrator check with the packed package in an empty tracker: the documented example promotes two generations with 516 samples and resumes without new samples. With a review case that rewards the opposite action, the average improves (0.5015) but the review workflow drops from 0.5000 to 0.4855, and the loop stops with downstream_panel_refused after 258 samples. A renamed primary case is refused as contamination. The documentation now says that the approval needs a fenced json block."
+  "2026-12-24T07:24:19.596Z",codex-sol,"Review round 1 reproduced all four findings on the current branch before implementation changes. The tests observed a protected-cohort bypass from manually authored metadata, successful decision reads after panel receipt deletion, a constant reward rounded below 0.027, and a manual result counted as 18 samples under a budget of 17. The closed item retains its status."
+  "2026-12-24T07:32:08.809Z",codex-sol,"Review round 1 fixes verified. Promotion rebuilds the exact fixed plan from the certified seed lineage and replays the primary score. The panel phase receipt joins the sealed promotion graph. Constant rewards stay exact in the panel, and status and resume charge only a funded, started phase with matching observations. Six break-it variants failed as intended. Scoped tests passed 17/17 and the linked run passed 11/11. The scoped and focused coverage runs together hit all 130 changed runtime lines reported by LCOV. All required fast gates passed. See test/evaluation-plan.test.ts and test/loop.test.ts for the reproductions."
 files[8]{path,scope}:
   .github/workflows/dependabot-auto-merge.yml,project
   evaluation-plan.ts,project

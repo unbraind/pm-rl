@@ -238,7 +238,7 @@ import { recordSequentialEvaluation, readSequentialEvaluation, withEvaluationLea
 /** Typed persisted input graphs returned by the evaluation SDK. */
 export type { EvaluationEvidence } from "./lineage.ts";
 import { approveEvaluationPlan, createCausalEvaluationArtifact, verifyCausalEvaluationRetry } from "./evaluation-lifecycle.ts";
-import { registerEvaluationPlan, evaluationPlanId, evaluationLifecycleArtifacts, evaluationOutcomeIds, optionalItem, refuse as refuseEvaluation, readEvaluationPlan, recordPlanEvaluation, enforceEvaluationPlan, enforceEvaluationDecision, readEvaluationDecision, evaluationEvidence, parseEvaluationEvidence, evaluationInputDigest, decisionSnapshotDigest } from "./evaluation-plan.ts";
+import { registerEvaluationPlan, evaluationPlanId, evaluationLifecycleArtifacts, evaluationOutcomeIds, optionalItem, refuse as refuseEvaluation, readEvaluationPlan, recordPlanEvaluation, enforceEvaluationPlan, enforceEvaluationDecision, readEvaluationDecision, evaluationEvidence, parseEvaluationEvidence, evaluationInputDigest, decisionSnapshotDigest, evaluationComparison, verifyCreatedRecord, verifyFixedObservations, type RegisteredEvaluationPlan } from "./evaluation-plan.ts";
 import { loopPanelObservations, loopPanelPlan, loopPanelReceipt, type LoopPanelReceipt } from "./loop-panel.ts";
 import { buildIntakeLoopCorpus, buildTrackerLoopCorpus } from "./corpus.ts";
 import { decodeCheckpointArtifacts, encodeCheckpointArtifacts, collectCheckpointArtifacts, inspectCheckpointArtifact } from "./checkpoint-artifacts.ts";
@@ -337,6 +337,8 @@ import {
   generationTrainingConfig,
   loopEnvironmentSpec,
   loopPromotionScores,
+  MAX_LOOP_EVALUATION_SAMPLES,
+  MIN_LOOP_LEARNING_RATE,
   parseLoopProgramme,
   parseStoredLoopGeneration,
   runLoopGeneration,
@@ -3943,12 +3945,57 @@ function banditCandidateConfig(config: LoopConfig, step: LoopStepConfig, generat
   } };
 }
 
-/** Read the certified panel phase without running the paired cases again. @internal */
-export async function readLoopPanelReceipt(client: PmClient, id: string, marker: JsonValue): Promise<LoopPanelReceipt | null> {
+/** Distinguish an absent phase from a running phase and its certified completion. @internal */
+export async function readLoopPanelPhase(client: PmClient, id: string, marker: JsonValue): Promise<{ item: GetResult["item"]; receipt: LoopPanelReceipt | null } | null> {
   const key = `${id}-step-panel`;
   const item = await readCompleteLoopItem(client, key).catch((error: unknown) => isItemNotFound(error) ? null : Promise.reject(error));
-  if (item === null && await optionalItem(client, key, "1") !== null) fail("The downstream panel receipt was removed.", "loop_panel_drift", EXIT_CODE.CONFLICT);
-  return await readLoopStep(client, id, "panel", marker, item) as unknown as LoopPanelReceipt | null;
+  if (item === null) {
+    if (await optionalItem(client, key, "1") !== null) fail("The downstream panel receipt was removed.", "loop_panel_drift", EXIT_CODE.CONFLICT);
+    return null;
+  }
+  const receipt = await readLoopStep(client, id, "panel", marker, item) as unknown as LoopPanelReceipt | null;
+  return { item: item.item, receipt };
+}
+
+/** Rebuild the reserved design and primary score from the certified bandit lineage. @internal */
+export async function replayLoopPanelCandidate(client: PmClient, registered: RegisteredEvaluationPlan) {
+  const { candidate, incumbent } = registered.plan;
+  const coordinates = /^(.+)-g([1-9]\d*)$/.exec(candidate);
+  if (coordinates === null) return null;
+  const seed = await optionalItem(client, `${coordinates[1]}-seed`);
+  if (seed?.type !== "Generation") return null;
+  const seedSpec = extractGenerationSpec(String(seed.body), "Loop panel seed");
+  const seedTraining = seedSpec.training_config as Record<string, JsonValue>;
+  const configuration = seedTraining?.["configuration"] as Record<string, JsonValue> | undefined;
+  if (!seedSpec.seed || configuration?.["downstream_panel"] === undefined) return null;
+  const programme = parseLoopProgramme(configuration);
+  const generation = Number(coordinates[2]);
+  if (programme.trainer !== "bandit" || generation > programme.config.maxGenerations) return null;
+  const config = programme.config;
+  const design = config.downstreamPanel!;
+  if (evaluationComparison(loopPanelPlan(design, candidate, incumbent, registered.incumbent_version)) !== registered.comparison) return null;
+  await verifyCreatedRecord(client, seed);
+  const initial = banditCheckpoint(config.initialWeight);
+  const seedConfig = { ...jsonObject(seedTrainingConfig(config), "Replayed seed configuration"), governing_approval: seedTraining["governing_approval"] };
+  if (seed.affected_version !== hashJson(generationProvenance(seedSpec)) || hashJson(seedConfig) !== hashJson(seedTraining)
+    || seedSpec.policy !== initial.digest || seedSpec.base_checkpoint !== initial.digest) return null;
+  const ancestry = await buildAncestry(client, candidate, true);
+  if (ancestry.at(-1)?.id !== seed.id) return null;
+  const [subject, parent] = ancestry;
+  const stored = parseStoredLoopGeneration(subject.spec.training_config as JsonValue, "Loop panel candidate");
+  const step = { learningRate: stored.learningRate, evaluationSamples: stored.evaluationSamples };
+  if (step.evaluationSamples > MAX_LOOP_EVALUATION_SAMPLES || step.learningRate < MIN_LOOP_LEARNING_RATE || step.learningRate > config.learningRate) return null;
+  const previous = parent.spec.seed ? null : parseStoredLoopGeneration(parent.spec.training_config as JsonValue, "Loop panel incumbent");
+  const source = previous === null ? initial : banditCheckpoint(previous.candidateWeight, previous.candidateCoefficients);
+  const receipt = verifyStoredLoopGeneration(config, step, generation, source, stored);
+  const replayed = banditCandidateConfig(config, step, generation, receipt);
+  if (!receipt.promoted || parent.spec.policy !== source.digest || subject.spec.policy !== receipt.candidate.digest
+    || hashJson(replayed) !== hashJson(subject.spec.training_config as JsonValue)) return null;
+  const input = { programme: config.digest, generation, source: source.digest, step };
+  const evaluated = await readLoopStep(client, candidate, "evaluate", input);
+  if (hashJson(evaluated) !== hashJson(receipt as unknown as JsonValue)) return null;
+  return { primary: loopPromotionScores(config, step, generation, receipt).held_out_score,
+    marker: jsonObject(replayed, "Replayed candidate configuration")["downstream_panel"], observations: loopPanelObservations(design, receipt) };
 }
 
 /** Require a measured panel receipt to agree with the existing fixed-plan evaluator. @internal */
@@ -3959,11 +4006,12 @@ export function verifyLoopPanelReport(receipt: LoopPanelReceipt, report: LoopPan
 }
 
 /** Read an immutable completed PM step receipt, refusing changed inputs or damaged payloads. */
-async function originalLoopStepKey(client: PmClient, item: GetResult["item"], id: string, phase: string): Promise<string> {
+async function originalLoopStepKey(client: PmClient, item: GetResult["item"], id: string, phase: string, inputDigest: string): Promise<string> {
   const original = (await readCompleteLoopItem(client, item.id, "1")).item;
   const record = decodeTrackerRecord(client, original, { type: "Decision", format: "pm-rl/loop-step/1" });
   const prefix = String((await identifierClient(client).config("project", "get", "id_prefix")).nested_setting!.value);
   if (record === null || typeof record.key !== "string" || canonicalizeIdentifier(operationIdentifier(record.key), prefix) !== item.id || programmeStepName(record.key, prefix, id, phase) === null) fail("Restore the original durable receipt identity before resuming.", "loop_step_drift", EXIT_CODE.CONFLICT);
+  if (phase === "panel" && (record.state !== "running" || record.input !== inputDigest)) fail("The original panel phase does not reserve this candidate's evaluation.", "loop_step_drift", EXIT_CODE.CONFLICT);
   return record.key;
 }
 /** Read an immutable completed PM step receipt without normalizing its stored logical key. */
@@ -3973,7 +4021,8 @@ async function readLoopStep(client: PmClient, id: string, phase: string, input: 
   const decoded = decodeTrackerRecord(client, item.item, { type: "Decision", format: "pm-rl/loop-step/1" });
   if (decoded === null) fail("Loop step receipt is malformed or foreign; see skipped records.", "loop_step_drift", EXIT_CODE.CONFLICT);
   const record = decoded as Record<string, JsonValue>;
-  if (item.item.type !== "Decision" || record["format"] !== "pm-rl/loop-step/1" || record["key"] !== await originalLoopStepKey(client, item.item, id, phase) || record["input"] !== hashJson(input)
+  const inputDigest = hashJson(input);
+  if (item.item.type !== "Decision" || record["format"] !== "pm-rl/loop-step/1" || record["key"] !== await originalLoopStepKey(client, item.item, id, phase, inputDigest) || record["input"] !== inputDigest
     || (record["state"] !== "running" && record["state"] !== "complete")) {
     fail("Loop step receipt disagrees with its generation and programme.", "loop_step_drift", EXIT_CODE.CONFLICT);
   }
@@ -3993,8 +4042,9 @@ async function durableLoopStep(client: PmClient, lease: ControllerLease, id: str
     const requestedKey = `${id}-step-${phase}`;
     const existing = await readCompleteLoopItem(client, requestedKey).catch((error: unknown) => isItemNotFound(error) ? null : Promise.reject(error));
     if (existing === null) operationIdentifier(phase, "item", "write");
-    const key = existing === null ? requestedKey : await originalLoopStepKey(client, existing.item, id, phase);
-    const running = { format: "pm-rl/loop-step/1", key, input: hashJson(input), state: "running" };
+    const inputDigest = hashJson(input);
+    const key = existing === null ? requestedKey : await originalLoopStepKey(client, existing.item, id, phase, inputDigest);
+    const running = { format: "pm-rl/loop-step/1", key, input: inputDigest, state: "running" };
     // Outer phase cards must fit before the first receipt/history write.
     const intent = { id: key, type: "Decision" as const, title: `Loop step ${phase} for ${id}`, tags: "rl-loop-step", body: encodeBoundedJson(running, MAX_TRACKER_RECORD_BYTES) };
     const item = existing ?? (cards || phase === "promote" ? null : await createRlItem(client, intent));
@@ -4077,6 +4127,17 @@ function generationCost(programme: LoopProgramme): number {
   return programme.trainer === "systemone"
     ? programme.config.samplesPerGeneration + programme.config.evaluation.length
     : programme.config.samplesPerGeneration;
+}
+
+/** A fixed panel reserves room for every pair after the collection charge. */
+function panelFitsBudget(budget: number, consumed: number, samples: number): boolean {
+  return consumed + samples <= budget;
+}
+
+/** Record an unfunded panel as an unmeasured refusal. */
+function unfundedLoopPanel(planDigest: string): LoopPanelReceipt {
+  return { plan_digest: planDigest, comparison_digest: null, candidate_mean: null, samples: 0,
+    code: "loop_panel_budget", reason: "The remaining sample budget cannot fund the fixed downstream panel." };
 }
 
 /** Close an inspection whose generation may still run: an exhausted budget stops the loop, otherwise the generation is reported pending with its evidence. */
@@ -4349,10 +4410,15 @@ async function inspectCandidateVerdict(client: PmClient, programme: LoopProgramm
   if (design !== undefined) {
     // Completing a fixed look can extend a pending candidate card's original evidence graph.
     const { report } = await readEvaluationDecision(client, item.item.id, true);
-    panel = await readLoopPanelReceipt(client, item.item.id, jsonObject(spec.training_config, "Candidate configuration")["downstream_panel"]);
+    const phase = await readLoopPanelPhase(client, item.item.id, jsonObject(spec.training_config, "Candidate configuration")["downstream_panel"]);
+    panel = phase?.receipt ?? null;
     if (panel === null && terminal) fail("The terminal downstream panel receipt is missing.", "loop_panel_drift", EXIT_CODE.CONFLICT);
-    measuredPanel = report === null ? null : loopPanelReceipt(design.digest, report);
-    if (panel?.comparison_digest) verifyLoopPanelReport(panel, measuredPanel);
+    const funded = panelFitsBudget(programme.config.budget, chain.consumed + generationCost(programme), design.design.samples);
+    if (phase !== null && report !== null && funded) {
+      await verifyFixedObservations(client, item.item.id, report.comparison, loopPanelObservations(design, verified as BanditGeneration));
+      measuredPanel = loopPanelReceipt(design.digest, report);
+    }
+    if (panel !== null) verifyLoopPanelReport(panel, funded ? measuredPanel : unfundedLoopPanel(design.digest));
   }
   const report: RlLoopGenerationReport = { generation, run: runId, item: String(item.item.id), promoted: spec.promoted,
     ...(panel === null && spec.evaluation_evidence !== undefined ? { decision_evidence: spec.evaluation_evidence.digest } : {}),
@@ -4732,9 +4798,8 @@ async function executePendingGeneration(client: PmClient, coordinates: Workspace
     const marker = { plan_digest: panel.digest, primary_score: scores.held_out_score };
     const evaluated = await durableLoopStep(client, prepared.lease, stepId, "panel", marker, async () => {
       await readCompleteLoopItem(client, generationId);
-      if (chain.consumed + panel.design.samples > schedule.budget) {
-        return { plan_digest: panel.digest, comparison_digest: null, candidate_mean: null, samples: 0,
-          code: "loop_panel_budget", reason: "The remaining sample budget cannot fund the fixed downstream panel." };
+      if (!panelFitsBudget(schedule.budget, chain.consumed, panel.design.samples)) {
+        return unfundedLoopPanel(panel.digest) as unknown as JsonValue;
       }
       const report = await recordPlanEvaluation(client, generationId, loopPanelObservations(panel, receipt as BanditGeneration));
       return loopPanelReceipt(panel.digest, report) as unknown as JsonValue;

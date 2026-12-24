@@ -1,4 +1,4 @@
-import { banditItemRewards, validatedBanditDatasets, type BanditDatasets, type BanditExample, type BanditGeneration } from "./bandit.ts";
+import { banditProbability, validatedBanditDatasets, type BanditCheckpoint, type BanditDatasets, type BanditExample, type BanditGeneration } from "./bandit.ts";
 import { parseEvaluationPlan, type EvaluationObservation, type EvaluationPlanReport } from "./evaluation-plan.ts";
 import { hashJson, type JsonValue } from "./index.ts";
 import { asJsonObject, expectedFail } from "./refuse.ts";
@@ -77,9 +77,14 @@ export function loopPanelPlan(panel: LoopPanel, candidate: string, incumbent: st
 
 /** Pair exact rewards for both policies on every declared case. @internal */
 export function loopPanelObservations(panel: LoopPanel, receipt: BanditGeneration): EvaluationObservation[] {
-  const incumbent = banditItemRewards(receipt.source, panel.design.cases);
-  const candidate = banditItemRewards(receipt.candidate, panel.design.cases);
-  return panel.design.cases.map(({ id }, index) => ({ id, incumbent: incumbent[index], candidate: candidate[index] }));
+  return panel.design.cases.map((row) => ({ id: row.id, incumbent: panelReward(receipt.source, row), candidate: panelReward(receipt.candidate, row) }));
+}
+
+/** Weight the reward difference so a policy-independent reward stays exact. */
+function panelReward(policy: BanditCheckpoint, row: BanditExample): number {
+  const [zero, one] = row.rewards;
+  const probability = banditProbability(policy, row);
+  return zero <= one ? zero + (one - zero) * probability : one + (zero - one) * (1 - probability);
 }
 
 /** Keep the existing per-unit guard's outcome and both evidence identities. @internal */
