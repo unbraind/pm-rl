@@ -1,0 +1,86 @@
+{
+  "format": "pm-rl/tracker-dataset/1",
+  "task": "history-prefix",
+  "seed": 42,
+  "sources": [
+    {
+      "repo": "public-fixture/pm-beta",
+      "commit": "b01ddb559f78b5c0d2aa6d7f6b3bee9794911f3e",
+      "license": "MIT",
+      "role": "meta-validation"
+    },
+    {
+      "repo": "public-fixture/pm-alpha",
+      "commit": "ed261f679e7ef154d22ab7bbfeaa7089487a70d1",
+      "license": "MIT",
+      "role": "train"
+    },
+    {
+      "repo": "public-fixture/pm-gamma",
+      "commit": "b01ddb559f78b5c0d2aa6d7f6b3bee9794911f3e",
+      "license": "MIT",
+      "role": "final-test"
+    }
+  ],
+  "omitted_sources": [],
+  "splits": {
+    "train": {
+      "digest": "8f5651b4a76d5813dcd7f62094f28aa3ea994890a08f28903194c383f561474f",
+      "count": 15
+    },
+    "inner-held-out": {
+      "digest": "71ee6587494900e1233e8fd6fa77d94be626e609bd9de6edb35e5345308e2b78",
+      "count": 5
+    },
+    "meta-validation": {
+      "digest": "6ae64140a5e0af7f28c3158fb0b8dd033aabe22f731bb138ba1a2756197a8cc9",
+      "count": 1
+    },
+    "final-test": {
+      "digest": "61067928818e4a3ab985d85ced06e2de106827718b5084966322c2bbf5be53f0",
+      "count": 1
+    }
+  },
+  "calibration": {
+    "threshold_ms": 150000,
+    "candidates": [
+      {
+        "target": "next_lifecycle",
+        "counts": {
+          "in_progress": 5,
+          "blocked": 6,
+          "closed": 2,
+          "cancelled": 2
+        },
+        "samples": 15,
+        "majority": 0.4
+      },
+      {
+        "target": "reopened",
+        "counts": {
+          "false": 15
+        },
+        "samples": 15,
+        "majority": 1
+      },
+      {
+        "target": "item_type",
+        "counts": {
+          "Task": 15
+        },
+        "samples": 15,
+        "majority": 1
+      },
+      {
+        "target": "time_to_close",
+        "counts": {
+          "fast": 8,
+          "slow": 7
+        },
+        "samples": 15,
+        "majority": 0.5333333333333333
+      }
+    ]
+  },
+  "digest": "afdd13813d05d23a877f253958c1686ce8199ea3cc8e018e7c9c0a9605024b72"
+}
