@@ -549,6 +549,28 @@ test("loop panel: interrupted primary, result publication and panel phases resum
   }
 });
 
+test("loop panel: a failure after the committed promotion charges a fully funded panel once", async () => {
+  const { client, pmRoot } = await workspace();
+  const approval = await createApproval(client, "panel-approval", 1);
+  const candidate = "rl-late-failure-g1";
+  const run = client.run.bind(client);
+  let failures = 0;
+  // Promotion commits the candidate document itself, so its stored state marks the boundary.
+  client.run = (async (command, args) => {
+    const stored = readdirSync(pmRoot, { recursive: true, encoding: "utf8" }).find((name) => name.endsWith(`/${candidate}.toon`));
+    if (failures === 0 && stored !== undefined && /^status: "?closed/m.test(readFileSync(join(pmRoot, stored), "utf8"))) {
+      failures += 1;
+      throw new Error("interrupt after promotion");
+    }
+    return run(command, args);
+  }) as PmClient["run"];
+  const report = await runRlLoop(client, { pmRoot, author: "pm-rl" }, { id: "late-failure", config: PANEL_CONFIG, approval });
+  assert.equal(failures, 1);
+  assert.equal(report.promoted, 1);
+  assert.equal(report.samples_consumed, PANEL_BUDGET);
+  assert.equal(report.generations[0].downstream_panel?.samples, PANEL.samples);
+});
+
 test("loop panel: edited receipt, deleted receipt and changed paired results refuse resume", async () => {
   const { client, pmRoot, harness } = await workspace();
   const approval = await createApproval(client, "panel-approval", 1);

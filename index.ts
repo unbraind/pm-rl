@@ -4699,6 +4699,8 @@ async function executePendingGeneration(client: PmClient, coordinates: Workspace
     runId = collectionReceipt(collected.value).run;
     if (collected.executed) await request.onPhase?.("collect", generation);
   }
+  // Replaying this generation charges its cost again, so it starts from the state before the charge.
+  const opening = { ...chain };
   chain.consumed += generationCost(programme);
   failIfLoopCancelled(signal, request.id, generation, "training");
   let receipt: BanditGeneration | SystemOneGeneration | LmGeneration;
@@ -4882,10 +4884,10 @@ async function executePendingGeneration(client: PmClient, coordinates: Workspace
     }
     if (actual.promoted) {
       // Replay verifies the peer's provenance and approval before counting it. No local rejection is written.
-      await inspectCandidateVerdict(client, programme, request, chain, generation, runId!, authoritative, receipt, pending);
+      await inspectCandidateVerdict(client, programme, request, opening, generation, runId!, authoritative, receipt, pending);
       promotionExecuted = true;
     } else if ((actual.policy_evaluation as Record<string, JsonValue> | undefined)?.["decision"] === "refuse") {
-      const verified = await inspectCandidateVerdict(client, programme, request, chain, generation, runId!, authoritative, receipt, pending) as Extract<GenerationInspection, { kind: "refused" }>;
+      const verified = await inspectCandidateVerdict(client, programme, request, opening, generation, runId!, authoritative, receipt, pending) as Extract<GenerationInspection, { kind: "refused" }>;
       chain.reports.push(verified.report);
       return { terminal: { stopReason: verified.stopReason, refusalReason: verified.refusalReason } };
     } else {
@@ -4906,7 +4908,7 @@ async function executePendingGeneration(client: PmClient, coordinates: Workspace
   }
   if (!promotionExecuted) {
     const authoritative = await readCompleteLoopItem(client, generationId);
-    const verified = await inspectCandidateVerdict(client, programme, request, chain, generation, runId!, authoritative, receipt, pending);
+    const verified = await inspectCandidateVerdict(client, programme, request, opening, generation, runId!, authoritative, receipt, pending);
     if (verified.kind !== "complete") fail("Completed loop promotion disagrees with an unpromoted generation", "loop_step_drift", EXIT_CODE.CONFLICT);
   }
   await recordPolicyCard(client, generationId);

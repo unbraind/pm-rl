@@ -1,10 +1,15 @@
 # Changelog
 
-## 2026.12.24 - 2026-12-24
+## Unreleased
 
 ### Other
 
 - Bind a separate downstream evaluation panel to built-in trainer receipts ([pm-rl-loop-panel](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-loop-panel.toon))
+
+## 2026.12.24 - 2026-12-24
+
+### Other
+
 - Adopt the released reusable Daily Release caller ([pm-rl-release-caller-rollout](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-release-caller-rollout.toon))
 
 ## 2026.12.23 - 2026-12-23
