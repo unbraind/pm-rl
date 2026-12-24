@@ -77,6 +77,12 @@ test("custom lifecycle roles seal histories written by a non-Git SDK tracker", a
     const futureDated = first.replace("2026-01-01T00:00:00.100Z", "2026-01-01T00:00:00.300Z");
     assert.notEqual(futureDated, first);
     assert.equal(project(futureDated, byCut.get(200)!.seed), null);
+    const undated = first.replace("2026-01-01T00:00:00.100Z", "undated");
+    assert.notEqual(undated, first);
+    assert.equal(project(undated, byCut.get(200)!.seed), null);
+    const reopening = first.lastIndexOf('"value":"queued"');
+    const retired = `${first.slice(0, reopening)}"value":"retired"${first.slice(reopening + '"value":"queued"'.length)}`;
+    for (let seed = 0; seed < 8; seed += 1) assert.deepEqual(project(retired, seed), { ...project(first, seed), reopened: "false" });
     for (const [history, status] of [
       [first.replace('"value":"working"', '"value":"unclassified"'), "unclassified"],
       [first.replace('"value":"paused"', '"value":"unknown"'), "unknown"],

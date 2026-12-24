@@ -67,8 +67,14 @@ export function projectHistoryPrefix(history: string, repo: string, commit: stri
   const events = history.split("\n").filter(Boolean).map((line) => parseBoundedJson(line) as {
     ts?: string; author?: string; op?: string; patch?: readonly { path: string; value?: unknown; op?: string }[];
   });
-  const states = events.flatMap((event, index) => (event.patch ?? []).filter((patch) => patch.path === "/metadata/status" && patch.op !== "remove")
-    .map((patch) => ({ index, ...normalizeDatasetStatus(patch.value, item, registry) })));
+  const changes = events.flatMap((event, index) => (event.patch ?? []).filter((patch) => patch.path === "/metadata/status" && patch.op !== "remove")
+    .map((patch) => ({ index, value: patch.value })));
+  const states: (ReturnType<typeof normalizeDatasetStatus> & { index: number })[] = [];
+  // The first terminal state decides the example, so a later unknown status cannot refuse it.
+  for (const { index, value } of changes) {
+    states.push({ index, ...normalizeDatasetStatus(value, item, registry) });
+    if (states.at(-1)!.terminal) break;
+  }
   const terminal = states.find((state) => state.terminal);
   if (terminal === undefined || terminal.index === 0) return null;
   const id = hashJson({ repo, item });
@@ -80,7 +86,8 @@ export function projectHistoryPrefix(history: string, repo: string, commit: stri
   const now = Date.parse(events[cut].ts ?? "");
   const end = Date.parse(events[terminal.index].ts ?? "");
   if (![first, now, end].every(Number.isFinite) || now < first || end < now) return null;
-  if (visible.some((event) => Date.parse(String(event.ts)) > now)) return null;
+  // An undated event has no evidence that it happened by the prediction time.
+  if (!visible.every((event) => Date.parse(String(event.ts)) <= now)) return null;
   const fields: string[] = []; const words: number[] = []; let titleSeen = false; let descriptionSeen = false;
   for (const event of visible) for (const patch of event.patch ?? []) {
     const field = patch.path.split("/")[2];
@@ -98,7 +105,7 @@ export function projectHistoryPrefix(history: string, repo: string, commit: stri
   };
   return { example: { id, repo, commit, prefix: lifecycle, label: "fast", history: prefix },
     remaining_ms: end - now, next_lifecycle: states.find((state) => state.index > cut)!.lifecycle,
-    reopened: String(states.some((state) => state.index > terminal.index && state.status === registry.open_status)),
+    reopened: String(changes.some(({ index, value }) => index > terminal.index && normalizeStatusInput(value, registry) === registry.open_status)),
     item_type: String(events.flatMap((event) => event.patch ?? []).find((patch) => patch.path === "/metadata/type")?.value ?? "unknown") };
 }
 
