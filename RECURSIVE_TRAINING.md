@@ -6,7 +6,8 @@ Status: the persisted bounded loop is implemented as `pm rl loop run` ([`pm-rl-h
 
 The [complete bandit configuration](examples/loop-bandit-panel.json) declares
 two fixed cases for two workflows. With the package installed, run it against
-an approval Decision whose JSON specifies `{"permitted_promotions":2}`.
+an approval Decision whose body contains a fenced `json` block with
+`{"permitted_promotions":2}`.
 
 ```sh
 pm rl loop run workflow-demo --file node_modules/pm-rl/examples/loop-bandit-panel.json --approval workflow-approval --json
