@@ -4,6 +4,7 @@
 
 ### Other
 
+- Verify pm-rl lock confinement with pm-cli 2026.12.24 ([pm-rl-sdk-locks-1224](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/chores/pm-rl-sdk-locks-1224.toon))
 - Bind a separate downstream evaluation panel to built-in trainer receipts ([pm-rl-loop-panel](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-loop-panel.toon))
 
 ### Dependencies
