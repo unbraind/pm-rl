@@ -16,10 +16,8 @@
 
 - Adopt current pm-cli extension option contract and toolchain ([pm-rl-toolchain-1114b](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/chores/pm-rl-toolchain-1114b.toon)) (recorded late, declared release v2026.11.19)
 - Adopt pm-cli 2026.11.24 host-aligned SDK behaviour ([pm-rl-sdk-1122](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/chores/pm-rl-sdk-1122.toon)) (recorded late, declared release v2026.11.25)
-- Keep retained runtime artifacts outside authored-source lint ([pm-rl-lintruntime](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-lintruntime.toon)) (recorded late, declared release v2026.11.14)
 - Preserve aggregate evaluation mean precision near extreme reward endpoints ([pm-rl-aggregate-mean-precision](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-aggregate-mean-precision.toon)) (recorded late, declared release v2026.11.19)
 - Repair the standalone evaluation acceptance fixtures ([pm-rl-eval-acceptance-fixtures](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-eval-acceptance-fixtures.toon)) (recorded late, declared release v2026.11.19)
-- Stabilize process-stream fixture readiness under shared host load ([pm-rl-streamtiming](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-streamtiming.toon)) (recorded late, declared release v2026.07.31)
 - Use the unbrained commit identity ([pm-rl-identity-unbrained](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/chores/pm-rl-identity-unbrained.toon)) (recorded late, declared release v2026.11.19)
 - Verify mutation-free SDK current reads for provenance audits ([pm-rl-readusage](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-readusage.toon)) (recorded late, declared release v2026.07.31)
 - Verify pm-rl lock confinement with pm-cli 2026.12.24 ([pm-rl-sdk-locks-1224](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/chores/pm-rl-sdk-locks-1224.toon))
