@@ -4,7 +4,7 @@ import { testDepth } from "./support/depth.ts";
 import assert from "node:assert/strict";
 import { assertMissingHostOption } from "./fixtures/extension-option-refusal.ts";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -17,6 +17,7 @@ import { createExtensionTestHarness, type ExtensionTestHarness } from "@unbraine
 import type { JsonValue } from "../index.ts";
 
 import extension, {
+  generationProvenance,
   hashJson,
   promoteGenerationCore,
   readCompleteLoopItem,
@@ -29,12 +30,12 @@ import extension, {
   type RlCommandResult,
   type RlLoopReport,
 } from "../index.ts";
-import { enforceEvaluationPlan, evaluationComparison, evaluatePlan, readEvaluationDecision, readEvaluationPlan, recordPlanEvaluation } from "../evaluation-plan.ts";
+import { enforceEvaluationPlan, evaluationComparison, evaluatePlan, readEvaluationDecision, readEvaluationPlan, recordPlanEvaluation, registerEvaluationPlan } from "../evaluation-plan.ts";
 import { exportPolicyCard, replayPolicyCard } from "../policy-card.ts";
 import { loopPanelObservations, loopPanelPlan } from "../loop-panel.ts";
 
 import { banditCheckpoint, type BanditGeneration } from "../bandit.ts";
-import { parseGenerationSpec, parseScoreRecord } from "../lineage.ts";
+import { parseGenerationSpec, parseScoreRecord, type GenerationSpec } from "../lineage.ts";
 import {
   collectionMetricEvents,
   deriveNextStepConfig,
@@ -100,6 +101,128 @@ const PANEL_CONFIG = { ...LOOP_CONFIG, max_generations: 1, samples_per_generatio
 function refusal(code: string): (error: unknown) => boolean {
   return (error) => isPmCliExpectedError(error) && error.context.code === code;
 }
+
+/** Compare native documents and audit streams while leaving derived caches out. */
+function nativeSnapshot(pmRoot: string, except?: string): Record<string, string> {
+  return Object.fromEntries(readdirSync(pmRoot, { recursive: true, encoding: "utf8" })
+    .filter((name) => /(?:\.toon$|^history\/.+\.jsonl$)/.test(name) && !name.endsWith(`/${except}.toon`) && name !== `history/${except}.jsonl`)
+    .map((name) => [name, readFileSync(join(pmRoot, name), "utf8")]));
+}
+
+test("loop panel coverage: stored replay, reservation, and audit refusals leave evidence intact", async (t) => {
+  const { pmRoot: template, client, harness } = await workspace();
+  const approval = await createApproval(client, "coverage-approval", 1);
+  const loopId = "coverage-recorded";
+  await assert.rejects(runRlLoop(client, { pmRoot: template, author: "pm-rl" }, { id: loopId, config: PANEL_CONFIG, approval, onPhase(phase) {
+    if (phase === "evaluate") throw new Error("recorded primary boundary");
+  } }), /recorded primary boundary/);
+  const seedId = `rl-${loopId}-seed`;
+  const candidateId = `rl-${loopId}-g1`;
+  const original = generationSpecOf((await readCompleteLoopItem(client, candidateId)).item.body!);
+  const seedSpec = generationSpecOf((await readCompleteLoopItem(client, seedId)).item.body!);
+  const { plan } = (await readEvaluationPlan(client, candidateId))!;
+
+  /** Reuse the one completed primary run, with an independent native tracker per case. */
+  function clone() {
+    const root = mkdtempSync(join(tmpdir(), "pm-rl-panel-coverage-"));
+    roots.push(root);
+    const pmRoot = join(root, ".agents", "pm");
+    cpSync(template, pmRoot, { recursive: true, filter: (file) => !["runtime", "locks", "transactions"].some((part) => file === join(template, part)) });
+    const copied = new PmClient({ cwd: root, pmRoot, author: "pm-rl", noExtensions: true });
+    const sdk = { client: copied } as unknown as NonNullable<CommandHandlerContext["sdk"]>;
+    const command = (name: string, id: string, options: Record<string, string> = {}) => harness.runCommand({ command: name, pmRoot, args: [id], options, sdk });
+    return { root, pmRoot, copied, command };
+  }
+  /** Author a native birth receipt so the replay test reaches beyond the existing birth-edit check. */
+  async function createGeneration(target: PmClient, id: string, spec: GenerationSpec) {
+    return (await target.create({ id, type: "Generation", title: id, body: `\`\`\`json\n${JSON.stringify(spec)}\n\`\`\``,
+      affectedVersion: hashJson(generationProvenance(spec)) })).item;
+  }
+
+  const cases: { name: string; id?: string; seed: string; otherParent?: boolean; training?: Record<string, JsonValue>; code: string }[] = [
+    { name: "ordinary candidate name", id: "rl-ordinary", seed: "native", code: "eval_plan_refused" },
+    { name: "absent seed slot", seed: "absent", code: "eval_plan_refused" },
+    { name: "foreign seed type", seed: "foreign", code: "eval_plan_refused" },
+    { name: "seed without a panel", seed: "ordinary", code: "eval_plan_refused" },
+    { name: "generation above the seed bound", id: "rl-altered-g2", seed: "native", code: "loop_panel_drift" },
+    { name: "seed programme drift", seed: "wrong programme", code: "loop_panel_drift" },
+    { name: "foreign candidate ancestry", seed: "native", otherParent: true, code: "loop_panel_drift" },
+    { name: "evaluation above the sample bound", seed: "native", training: { evaluation_samples: MAX_LOOP_EVALUATION_SAMPLES + 1 }, code: "loop_panel_drift" },
+    { name: "learning rate below the bound", seed: "native", training: { learning_rate: MIN_LOOP_LEARNING_RATE / 2 }, code: "loop_panel_drift" },
+    { name: "learning rate above the seed rate", seed: "native", training: { learning_rate: 1 }, code: "loop_panel_drift" },
+    { name: "candidate primary binding drift", seed: "native", training: { downstream_panel: {} }, code: "loop_panel_drift" },
+  ];
+  for (const row of cases) await t.test(row.name, async () => {
+    const { root, pmRoot, copied, command } = clone();
+    const id = row.id ?? "rl-altered-g1";
+    let parent = seedId;
+    if (row.seed === "foreign") await copied.create({ id: "rl-altered-seed", title: "Foreign seed slot", type: "Decision" });
+    else if (row.seed !== "absent") {
+      const training = row.seed === "wrong programme" ? { ...seedSpec.training_config as Record<string, JsonValue>, programme: "changed" } : seedSpec.training_config;
+      const seed = await createGeneration(copied, "rl-altered-seed", { ...seedSpec, training_config: row.seed === "ordinary" ? {} : training });
+      if (!row.otherParent) parent = seed.id;
+    }
+    const incumbent = (await readCompleteLoopItem(copied, parent)).item;
+    const registered = await registerEvaluationPlan(copied, { ...plan, candidate: id, incumbent: parent, incumbent_version: incumbent.affected_version! });
+    const collection = (await copied.create({ id: "fixture-run", title: "Predeclared collection", type: "Run", environment: original.environment_version })).item.id;
+    await createGeneration(copied, id, { ...original, parent, collection_runs: [collection], evaluation_plan: registered.comparison,
+      training_config: { ...original.training_config as Record<string, JsonValue>, ...row.training } });
+    const report = await recordPlanEvaluation(copied, id, plan.members.map(({ id }) => ({ id, candidate: 0.5, incumbent: 0.5 })));
+    const held_out_score = { objective: plan.objective, objective_version: plan.objective_version, evaluation_context: plan.evaluation_context,
+      direction: plan.direction, scale: 1, seed_set: report.comparison, value: report.candidate_mean };
+    const scores = writeJson(root, "promotion.json", { held_out_score, proxy_score: { ...held_out_score, evaluation_context: "proxy-evidence" } });
+    const before = nativeSnapshot(pmRoot);
+    await assert.rejects(command("rl generation promote", id, { approval, scores, evidence: "Check stored replay" }), refusal(row.code));
+    assert.deepEqual(nativeSnapshot(pmRoot), before);
+  });
+
+  await t.test("panel reservation was born with a foreign input", async () => {
+    const { pmRoot, copied, command } = clone();
+    const key = `${candidateId}-step-panel`;
+    const marker = (original.training_config as Record<string, JsonValue>)["downstream_panel"];
+    const record = { format: "pm-rl/loop-step/1", key, state: "running" };
+    await copied.create({ id: key, type: "Decision", title: "Foreign reservation", body: JSON.stringify({ ...record, input: hashJson(null) }) });
+    await copied.update(key, { body: JSON.stringify({ ...record, input: hashJson(marker) }) });
+    const before = nativeSnapshot(pmRoot);
+    await assert.rejects(command("rl loop status", loopId), refusal("loop_step_drift"));
+    assert.deepEqual(nativeSnapshot(pmRoot), before);
+  });
+
+  await t.test("a malformed loop marker cannot certify stored evidence", async () => {
+    const { pmRoot, copied, command } = clone();
+    await recordPlanEvaluation(copied, candidateId, plan.members.map(({ id }) => ({ id, candidate: 0.5, incumbent: 0.5 })));
+    const { digest: _digest, ...sealed } = (await readEvaluationDecision(copied, candidateId)).evidence!;
+    const evidence = { ...sealed, digest: hashJson({ ...sealed, inputs: [...sealed.inputs], loop_panel: true }), loop_panel: false };
+    await copied.update(candidateId, { body: `\`\`\`json\n${JSON.stringify({ ...original, evaluation_evidence: evidence })}\n\`\`\`` });
+    const before = nativeSnapshot(pmRoot);
+    await assert.rejects(command("rl loop status", loopId), refusal("eval_plan_evidence"));
+    assert.deepEqual(nativeSnapshot(pmRoot), before);
+  });
+
+  await t.test("a failed audit write preserves the missing-plan refusal", async () => {
+    const { pmRoot, copied, command } = clone();
+    const create = copied.create.bind(copied);
+    const comments = copied.comments.bind(copied);
+    let before: ReturnType<typeof nativeSnapshot> | undefined;
+    copied.create = async (options) => {
+      const created = await create(options);
+      if (created.item.id === `${candidateId}-step-panel`) {
+        const path = join(pmRoot, "plans", `${candidateId}-evaluation-plan.toon`);
+        renameSync(path, `${path}.removed`);
+        before = nativeSnapshot(pmRoot, seedId);
+      }
+      return created;
+    };
+    copied.comments = async (id, options) => {
+      if (id === candidateId && options?.add) throw new Error("Audit storage unavailable");
+      return comments(id, options);
+    };
+    await assert.rejects(command("rl loop resume", loopId, { approval }), (error: unknown) =>
+      isPmCliExpectedError(error) && error.context.code === "eval_plan_missing" && "audit_comment_error" in error.context && error.context.audit_comment_error === "Audit storage unavailable");
+    assert.ok(before);
+    assert.deepEqual(nativeSnapshot(pmRoot, seedId), before);
+  });
+});
 
 test("loop panel review: promoted decision and policy card refuse missing or edited panel receipts", async () => {
   const { root, pmRoot, client, harness } = await workspace();
@@ -339,6 +462,11 @@ test("loop panel: a workflow regression overrides aggregate gains and leaves the
   assert.match(report.refusal_reason!, /review.*regressed/);
   assert.equal(report.final_checkpoint, banditCheckpoint(0).digest);
   assert.equal(report.samples_consumed, PANEL_BUDGET);
+  const before = nativeSnapshot(pmRoot);
+  const status = resultOf(await harness.runCommand({ command: "rl loop status", pmRoot, args: ["fail-panel"] }));
+  assert.equal(status.details?.samples_consumed, PANEL_BUDGET);
+  assert.equal(status.details?.stop_reason, "downstream_panel_refused");
+  assert.deepEqual(nativeSnapshot(pmRoot), before);
   const parsed = parseLoopConfig(PANEL_CONFIG);
   const replay = replayLoop(parsed);
   const score = parseScoreRecord(loopPromotionScores(parsed, replay.steps[0], 1, replay.receipts[0]).held_out_score, "held_out_score");
@@ -356,6 +484,11 @@ test("loop panel: primary refusal spends no downstream samples", async () => {
   assert.equal(report.stop_reason, "evaluation_rejected");
   assert.equal(report.samples_consumed, PANEL_COLLECTION);
   assert.equal(report.generations[0].downstream_panel, undefined);
+  const before = nativeSnapshot(pmRoot);
+  const status = resultOf(await harness.runCommand({ command: "rl loop status", pmRoot, args: ["primary-fail"] }));
+  assert.equal(status.details?.samples_consumed, PANEL_COLLECTION);
+  assert.equal(status.details?.stop_reason, "evaluation_rejected");
+  assert.deepEqual(nativeSnapshot(pmRoot), before);
   await assert.rejects(readCompleteLoopItem(client, "primary-fail-g1-step-panel"), (error) => isPmCliExpectedError(error) && error.exitCode === EXIT_CODE.NOT_FOUND);
   await assert.rejects(readCompleteLoopItem(client, "primary-fail-g1-evaluation-plan-result"), (error) => isPmCliExpectedError(error) && error.exitCode === EXIT_CODE.NOT_FOUND);
 });
@@ -469,6 +602,11 @@ test("loop panel: undersized budget records a typed refusal and spends no panel 
   assert.equal(report.generations[0].downstream_panel?.code, "loop_panel_budget");
   const resumed = resultOf(await harness.runCommand({ command: "rl loop resume", pmRoot, args: ["panel-budget"], options: { approval } }));
   assert.deepEqual(resumed.details, report);
+  const phase = `${report.generations[0].item}-step-panel`;
+  for (const path of [join(pmRoot, "decisions", `${phase}.toon`), join(pmRoot, "history", `${phase}.jsonl`)]) renameSync(path, `${path}.removed`);
+  const before = nativeSnapshot(pmRoot);
+  await assert.rejects(harness.runCommand({ command: "rl loop status", pmRoot, args: ["panel-budget"] }), refusal("loop_panel_drift"));
+  assert.deepEqual(nativeSnapshot(pmRoot), before);
 });
 
 test("loop panel: approval still limits promotion after both gates pass", async () => {

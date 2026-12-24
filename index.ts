@@ -3948,13 +3948,13 @@ function banditCandidateConfig(config: LoopConfig, step: LoopStepConfig, generat
 /** Distinguish an absent phase from a running phase and its certified completion. @internal */
 export async function readLoopPanelPhase(client: PmClient, id: string, marker: JsonValue): Promise<{ item: GetResult["item"]; receipt: LoopPanelReceipt | null } | null> {
   const key = `${id}-step-${LOOP_PANEL_PHASE}`;
-  const item = await readCompleteLoopItem(client, key).catch((error: unknown) => isItemNotFound(error) ? null : Promise.reject(error));
+  const item = await optionalItem(client, key);
   if (item === null) {
     if (await optionalItem(client, key, "1") !== null) refuseLoopPanelDrift(key);
     return null;
   }
-  const receipt = await readLoopStep(client, id, LOOP_PANEL_PHASE, marker, item, true) as unknown as LoopPanelReceipt | null;
-  return { item: item.item, receipt };
+  const receipt = await readLoopStep(client, id, LOOP_PANEL_PHASE, marker, { item }, true) as unknown as LoopPanelReceipt | null;
+  return { item, receipt };
 }
 
 /** Rebuild the reserved design and primary score from the certified bandit lineage. @internal */
@@ -3963,9 +3963,7 @@ export async function replayLoopPanelCandidate(client: PmClient, registered: Reg
   const coordinates = /^(.+)-g([1-9]\d*)$/.exec(candidate);
   if (coordinates === null) return null;
   const seedId = `${coordinates[1]}-seed`;
-  const birth = await optionalItem(client, seedId, "1");
-  const seed = await optionalItem(client, seedId);
-  const declaration = birth ?? seed;
+  const declaration = await optionalItem(client, seedId, "1") ?? await optionalItem(client, seedId);
   if (declaration?.type !== "Generation") return null;
   const seedSpec = extractGenerationSpec(String(declaration.body), "Loop panel seed");
   const seedTraining = seedSpec.training_config as Record<string, JsonValue>;
@@ -3975,18 +3973,19 @@ export async function replayLoopPanelCandidate(client: PmClient, registered: Reg
   try { programme = parseLoopProgramme(configuration); }
   catch (error) { rethrowOperationalRead(error); return null; }
   const generation = Number(coordinates[2]);
-  if (programme.trainer !== "bandit" || programme.config.downstreamPanel === undefined) return null;
-  const { config } = programme;
-  const design = programme.config.downstreamPanel;
+  // With downstream_panel present, the programme parser only accepts an in-process bandit.
+  const config = programme.config as LoopConfig;
+  const design = config.downstreamPanel!;
   if (evaluationComparison(loopPanelPlan(design, candidate, incumbent, registered.incumbent_version)) !== registered.comparison) return null;
-  if (seed === null || generation > config.maxGenerations) refuseLoopPanelDrift(seedId);
-  return replayCertifiedBanditPanel(client, config, design, candidate, generation, seed, seedSpec, seedTraining)
+  if (generation > config.maxGenerations) refuseLoopPanelDrift(candidate);
+  return replayCertifiedBanditPanel(client, config, design, candidate, generation, seedId, seedSpec, seedTraining)
     .catch((error: unknown) => rethrowLoopPanelDrift(error, candidate));
 }
 
 /** Check primary replay once a plan is bound to the native seed declaration. */
 async function replayCertifiedBanditPanel(client: PmClient, config: LoopConfig, design: NonNullable<LoopConfig["downstreamPanel"]>, candidate: string, generation: number,
-  seed: GetResult["item"], seedSpec: GenerationSpec, seedTraining: Record<string, JsonValue>) {
+  seedId: string, seedSpec: GenerationSpec, seedTraining: Record<string, JsonValue>) {
+  const { item: seed } = await getTypedItem(client, seedId, "Generation");
   await verifyCreatedRecord(client, seed);
   const initial = banditCheckpoint(config.initialWeight);
   const seedConfig = { ...jsonObject(seedTrainingConfig(config), "Replayed seed configuration"), governing_approval: seedTraining["governing_approval"] };
