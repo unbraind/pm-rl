@@ -1,0 +1,35 @@
+id: pm-rl-sdk-locks-1224
+title: Verify pm-rl lock confinement with pm-cli 2026.12.24
+description: Adapt lock interleaving and checkpoint contention tests to the December SDK lift. Scope this delivery to the toolchain PR and preserve the broader lock-boundary evidence in pm-rl-confined-sdk-locks.
+type: Chore
+status: closed
+priority: 2
+tags[3]: deps,"gh:unbraind/pm-rl#283",sdk
+created_at: "2026-12-24T14:35:34.698Z"
+updated_at: "2026-12-24T14:43:27.364Z"
+closed_at: "2026-12-24T14:43:27.337Z"
+completed_at: "2026-12-24T14:43:27.337Z"
+author: codex-sol
+acceptance_criteria: "Run the same real lock-directory swap against both published SDK versions and the pathname fallback.; Prove the descriptor-relative acquisition guarantee with a negative control and retain the deep contention observation.; Pass targeted tests, coverage and required gates."
+resolution: "The lock tests follow the descriptor-based locks of pm-cli 2026.12.24, and the documentation names the remaining pathname fallback."
+expected_result: "A locks directory replaced during acquisition is refused, and the foreign directory stays unchanged."
+actual_result: On Linux with procfs the SDK refuses with lock_path_unsafe and leaves the foreign directory untouched. Disabling the binding makes the test fail. 25 targeted tests pass.
+comments[3]{created_at,author,text}:
+  "2026-12-24T14:35:44.660Z",codex-sol,"The older blocked task covers acquisition, fence, release, cleanup and recovery. This Chore covers the December toolchain lift. The same late swap leaves an empty lock at the foreign target with SDK 2026.12.15. SDK 2026.12.24 refuses after opening in the verified original directory on Linux with usable procfs. Simulated descriptor unavailability reproduces the foreign residue on the pathname fallback. Keep package preflight and refusal translation. Adapt the late-open regression and checkpoint contention observer to the actual SDK open paths."
+  "2026-12-24T14:38:17.875Z",codex-sol,Two temporary SDK mutations failed their intended assertions. Disabling descriptor binding left a stray outside lock. Forcing fail-fast when acquiring the workspace transaction lock caused the blocked promoter to exit before its receipt. Both mutations were restored. The checkpoint observer now matches exclusive opens in its actual tracker by descriptor target or pathname.
+  "2026-12-24T14:42:33.253Z",codex-sol,"Node 26 targeted coverage passed 24 cases with state-boundary.ts at 100 percent in all four dimensions. The two linked snapshot commands passed 24 and 1 cases respectively with no skips. The deep case observed real lock contention beyond 35 seconds before allowing both checkpoint promotions. The final late-open regression also passed directly. npm ci, typecheck, build, build:test, lint, docstring, duplicates, changelog:full, changelog:check and git diff --check passed."
+files[5]{path,scope}:
+  state-boundary.ts,project
+  test/checkpoint-artifacts.test.ts,project
+  test/fixtures/checkpoint-promoter.ts,project
+  test/sdk-lock-confinement.test.ts,project
+  test/state-boundary.test.ts,project
+tests[2]{command,scope,timeout_seconds,pm_context_mode,workspace_context_mode,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=1 test/sdk-lock-confinement.test.ts test/state-boundary.test.ts test/sdk-adoption.test.ts,project,600,none,snapshot,codex-sol,"2026-12-24T14:38:04.446Z",local_mutation,chore/pm-cli-2026-12-24-locks
+  "node --test --test-concurrency=1 --test-name-pattern=checkpoint\\ promoters\\ outwait test/checkpoint-artifacts.test.ts",project,600,none,snapshot,codex-sol,"2026-12-24T14:38:12.249Z",local_mutation,chore/pm-cli-2026-12-24-locks
+docs[3]{path,scope}:
+  CHANGELOG.md,project
+  docs/decision-evidence.md,project
+  README.md,project
+close_reason: Added a check that a swapped locks directory never receives a stray lock
+body: ""

@@ -1,8 +1,8 @@
 /** Independent process sharing the same plain tracker, budget and artifact ledger. */
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import promises from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { PmClient } from "@unbrained/pm-cli/sdk/core";
 import { openImproverEnvironment, IMPROVER_CRITERION } from "../../improver-environment.ts";
@@ -19,9 +19,14 @@ export interface CheckpointContention {
 /** Observe real filesystem contention without replacing the SDK or suppressing any operation. */
 function observeContention(lock: string, minimumMs: number) {
   const native = promises.open;
+  const lockDirectory = realpathSync(dirname(lock));
+  const lockName = basename(lock);
   let started: number | undefined; let acquired: number | null = null; let attempts = 0; let reported = false;
   promises.open = async (...args: Parameters<typeof native>): ReturnType<typeof native> => {
-    const target = args[0] === lock && args[1] === "wx";
+    const path = String(args[0]);
+    const parent = dirname(path);
+    const target = args[1] === "wx" && basename(path) === lockName
+      && (path === lock || /^\/proc\/self\/fd\/\d+$/.test(parent) && realpathSync(parent) === lockDirectory);
     try {
       const handle = await native(...args);
       if (target && started !== undefined && acquired === null) acquired = performance.now() - started;

@@ -118,19 +118,17 @@ original admission contract. Combining them with a sequential stopping protocol
 requires a separately specified design and currently refuses before registration.
 pm-rl confines its own reads and writes through its state-path boundaries.
 The extension requires SDK host **2026.11.8** or newer for declared option mapping.
-The SDK lock checks were tested with **2026.11.2**
-([pm-cli#1647](https://github.com/unbraind/pm-cli/issues/1647)). SDK lock acquisition
-checks every component below the tracker root, refuses a symlinked `locks`
-directory with `lock_path_unsafe`, and detects a directory replacement during
-creation. pm-rl translates that refusal to `rl_state_path_invalid`, exit **2**,
-for native client mutations, fixed-plan fenceable leases, sequential locks and
-workspace transactions. The original `mkdir` substitution leaves no outside
-lock. A later replacement at `open("wx")` refuses but leaves an empty outside
-lock, by the published SDK's explicit policy. The tests in
-`test/sdk-lock-confinement.test.ts` preserve both the refusal guarantees and
-that remaining limit. The broader no-outside-write acceptance on
-[pm-rl-confined-sdk-locks](../.agents/pm/tasks/pm-rl-confined-sdk-locks.toon)
-is still open; a pathname preflight cannot supply it.
+The SDK refuses a symlinked `locks` directory with `lock_path_unsafe`.
+pm-rl translates that refusal to `rl_state_path_invalid`, exit **2**, for native
+client mutations, fixed-plan fenceable leases, sequential locks and workspace
+transactions. The substitution at SDK `mkdir` also leaves the outside directory
+unchanged. With **2026.12.24** and usable Linux procfs, acquisition uses the
+verified lock-directory descriptor. The regression swaps `locks` at the
+exclusive open and verifies the typed refusal and unchanged foreign directory.
+When descriptor binding is unavailable, the SDK can fall back to a pathname
+and leave an empty lock at the replacement target. The broader confinement
+acceptance remains open in
+[pm-rl-confined-sdk-locks](../.agents/pm/tasks/pm-rl-confined-sdk-locks.toon).
 
 ```ts
 import { PmClient } from '@unbrained/pm-cli/sdk/core';

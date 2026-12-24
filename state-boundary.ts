@@ -193,7 +193,7 @@ function lockRefusal(error: unknown): never {
   if (isPmCliExpectedError(error) && error.context.code === "lock_path_unsafe") refused("rl_state_path_invalid");
   throw error;
 }
-/** Preflight native paths and delegate acquisition link checks to SDK 2026.11.2. */
+/** Preflight native paths and delegate lock acquisition and ownership to the SDK. */
 export async function acquireStateLock(...args: Parameters<typeof sdkAcquireLock>): ReturnType<typeof sdkAcquireLock> {
   const [root, rawId] = args; const id = canonicalIdentifier(rawId);
   const lock = statePath(root, "locks", `${id}.lock`);
@@ -203,7 +203,7 @@ export async function acquireStateLock(...args: Parameters<typeof sdkAcquireLock
   return async () => { checkedStateFile(lock); statePath(root, "locks", `${id}.lock.stale-cleanup`, "owner.json"); await release(); };
 }
 
-/** Preflight fenceable lease paths and preserve SDK 2026.11.2 acquisition refusals. */
+/** Preflight lease paths and translate unsafe SDK acquisition refusals. */
 export async function acquireStateLease(...args: Parameters<typeof sdkAcquireLockLease>): ReturnType<typeof sdkAcquireLockLease> {
   const [root, rawId, ...policy] = args; const id = canonicalIdentifier(rawId);
   const lock = statePath(root, "locks", `${id}.lock`);
@@ -220,7 +220,7 @@ export async function acquireStateLease(...args: Parameters<typeof sdkAcquireLoc
   };
 }
 
-/** Preflight native journal paths and translate SDK 2026.11.2 unsafe-lock refusals. */
+/** Preflight native journal paths and translate unsafe SDK lock refusals. */
 export function commitStateTransaction(options: CommitWorkspaceTransactionOptions): ReturnType<typeof commitWorkspaceTransaction> {
   operationIdentifier(options.transactionId, "component"); options.steps.forEach((step) => operationIdentifier(step.id, "component"));
   statePath(options.pmRoot, "transactions", "sdk", `${options.transactionId}.json`);

@@ -4,8 +4,13 @@
 
 ### Other
 
+- Verify pm-rl lock confinement with pm-cli 2026.12.24 ([pm-rl-sdk-locks-1224](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/chores/pm-rl-sdk-locks-1224.toon))
 - Normalize custom lifecycle roles in the separate history-prefix dataset builder ([pm-rl-prefix-status-roles](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-prefix-status-roles.toon))
 - Bind a separate downstream evaluation panel to built-in trainer receipts ([pm-rl-loop-panel](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-loop-panel.toon))
+
+### Dependencies
+
+- Bump the pm-toolchain group with 2 updates
 
 ## 2026.12.24 - 2026-12-24
 
