@@ -2,14 +2,20 @@ id: pm-rl-eval-acceptance-fixtures
 title: Repair the standalone evaluation acceptance fixtures
 description: Packed Node 26 replay of the public main tracker reproduces failures before and after the PR #190 report fix. evaluation-plan.acceptance.ts registration returns rl_identifier_invalid. worst-cohort.acceptance.ts and shadow.acceptance.ts return process_identity_unavailable with their Git-free PATH. Match the standalone fixtures to the current identifier and process-identity contracts.
 type: Task
-status: open
+status: closed
 priority: 3
 tags: []
 created_at: "2026-11-20T05:22:12.394Z"
-updated_at: "2026-11-20T16:01:43.441Z"
+updated_at: "2026-12-24T15:34:14.544Z"
+closed_at: "2026-12-24T15:34:14.523Z"
+completed_at: "2026-11-20T16:57:07.000Z"
 author: codex-sol
 acceptance_criteria: "All three standalone fixtures (evaluation-plan.acceptance.ts, worst-cohort.acceptance.ts and shadow.acceptance.ts) pass when run against a packed extension and an immutable public tracker snapshot, with Git absent from the CLI PATH."
 parent: pm-rl-apvf
+release: v2026.11.19
+resolution: All three evaluation fixtures gained a packed replay against an immutable public tracker with Git absent from the CLI path.
+expected_result: The acceptance criteria of this item are met on main.
+actual_result: "Checked on main on 2026-12-23: test/public-evaluation-acceptance.sh:17; test/public-evaluation-acceptance.sh:28; .github/workflows/ci.yml:434"
 comments[3]{created_at,author,text}:
   "2026-11-20T15:46:34.705Z",codex-sol,Round FB is replaying the three standalone fixtures against a packed extension and an immutable public tracker. The CLI PATH will contain Node only.
   "2026-11-20T15:50:52.156Z",codex-sol,"Root cause: the evaluation fixture used a repository unit with a colon and slash, and the cohort and shadow fixtures omitted the native process-birth tool (getconf on Linux) from PATH. Reused the platform identity helper. First packed Node 26 run passed all three against the archived read-only public commit 4e83f2c26e93558ca8f43e6b5e39c7d3c22e9581. The Node 26 release-checks job now invokes the same replay on code changes."
@@ -26,4 +32,5 @@ tests[2]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   node --test test/ci-workflow.test.ts,project,codex-sol,"2026-11-20T15:53:02.797Z",local_mutation,fix/acceptance-fixtures-and-aggregate-precision
 docs[1]{path,scope}:
   README.md,project
+close_reason: All three evaluation fixtures gained a packed replay against an immutable public tracker with Git absent from the CLI path.
 body: ""

@@ -2,15 +2,31 @@
 
 ## Unreleased
 
+### Added
+
+- Bind the recursive programme budget Decision before collection ([pm-rl-seed-budget-authority](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/features/pm-rl-seed-budget-authority.toon)) (recorded late, declared release v2026.11.19)
+- Refuse a recursive promotion when any declared workflow unit regresses ([pm-rl-unit-guard](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/features/pm-rl-unit-guard.toon)) (recorded late, declared release v2026.11.28)
+
+### Fixed
+
+- Allow SDK imports from valid Node stdin entrypoints ([pm-rl-stdin](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-stdin.toon)) (recorded late, declared release v2026.07.31)
+- Use configured terminal status roles when projecting improver history ([pm-rl-history-status-roles](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-history-status-roles.toon)) (recorded late, declared release v2026.11.14)
+
 ### Other
 
+- Adopt current pm-cli extension option contract and toolchain ([pm-rl-toolchain-1114b](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/chores/pm-rl-toolchain-1114b.toon)) (recorded late, declared release v2026.11.19)
+- Adopt pm-cli 2026.11.24 host-aligned SDK behaviour ([pm-rl-sdk-1122](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/chores/pm-rl-sdk-1122.toon)) (recorded late, declared release v2026.11.25)
+- Preserve aggregate evaluation mean precision near extreme reward endpoints ([pm-rl-aggregate-mean-precision](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-aggregate-mean-precision.toon)) (recorded late, declared release v2026.11.19)
+- Repair the standalone evaluation acceptance fixtures ([pm-rl-eval-acceptance-fixtures](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-eval-acceptance-fixtures.toon)) (recorded late, declared release v2026.11.19)
+- Use the unbrained commit identity ([pm-rl-identity-unbrained](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/chores/pm-rl-identity-unbrained.toon)) (recorded late, declared release v2026.11.19)
+- Verify mutation-free SDK current reads for provenance audits ([pm-rl-readusage](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-readusage.toon)) (recorded late, declared release v2026.07.31)
 - Verify pm-rl lock confinement with pm-cli 2026.12.24 ([pm-rl-sdk-locks-1224](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/chores/pm-rl-sdk-locks-1224.toon))
 - Normalize custom lifecycle roles in the separate history-prefix dataset builder ([pm-rl-prefix-status-roles](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-prefix-status-roles.toon))
 - Bind a separate downstream evaluation panel to built-in trainer receipts ([pm-rl-loop-panel](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-loop-panel.toon))
 
 ### Dependencies
 
-- Bump the pm-toolchain group with 2 updates
+- Bump the pm-toolchain group with 2 updates ([#285](https://github.com/unbraind/pm-rl/pull/285))
 
 ## 2026.12.24 - 2026-12-24
 
