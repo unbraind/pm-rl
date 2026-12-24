@@ -2,14 +2,19 @@ id: pm-rl-prefix-status-roles
 title: Normalize custom lifecycle roles in the separate history-prefix dataset builder
 description: projectHistoryPrefix in prefix-data.ts still accepts the released literal lifecycle vocabulary. This slice fixes chronological improver collection and terminal-disposition verification. Separately add pinned SDK-role normalization to the history-prefix task while preserving existing sealed prefix datasets and prediction-time boundaries.
 type: Task
-status: in_progress
+status: closed
 priority: 2
 tags[3]: collection,follow-up,status-roles
 created_at: "2026-11-14T12:28:13.844Z"
-updated_at: "2026-12-24T13:36:20.465Z"
+updated_at: "2026-12-24T13:59:14.324Z"
+closed_at: "2026-12-24T13:59:14.313Z"
+completed_at: "2026-12-24T13:59:14.313Z"
 author: codex-rl-apvf-1114
 acceptance_criteria: "Custom open, active, blocked and terminal roles build a valid history-prefix dataset from pinned public snapshots; supported historical sealed datasets retain their exact identities and remain readable; real non-git consumers and behavioral revert proofs pass."
 parent: pm-rl-apvf
+resolution: The builder resolves statuses through the SDK roles of the pinned snapshot and refuses unknown ones with a typed error.
+expected_result: Custom roles build valid prefix datasets and existing datasets keep their identity.
+actual_result: "12,306 examples from 8,140 tracker histories are identical to main; 59 histories with the draft status no longer fail. A dataset sealed by main keeps its digest."
 comments[4]{created_at,author,text}:
   "2026-12-24T13:24:43.064Z",codex-sol,"Plan: reuse the SDK-backed improver role resolution against pinned snapshot settings, preserve the released prefix vocabulary and seal format, and verify custom non-Git trackers and an origin/main sealed fixture with targeted tests."
   "2026-12-24T13:30:50.784Z",codex-sol,"The prefix builder now passes its committed SDK registry to projection and shares lifecycle normalization with terminal-disposition collection. The real non-Git SDK tracker test passes, including rebuilding pinned data after the working status is replaced in a later commit. The origin/main fixture at ef275b844c2b8468d85a46e841aa5f93484d2b27 reads and rebuilds with digest afdd13813d05d23a877f253958c1686ce8199ea3cc8e018e7c9c0a9605024b72 and identical split bytes."
@@ -24,4 +29,5 @@ tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   node --test test/prefix-status-roles.test.ts test/history-status-roles.test.ts,project,codex-sol,"2026-12-24T13:31:05.440Z",local_mutation,feat/prefix-status-roles
 docs[1]{path,scope}:
   docs/history-prefix.md,project
+close_reason: Fixed the history-prefix dataset builder so it accepts custom lifecycle roles
 body: ""

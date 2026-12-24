@@ -4,6 +4,7 @@
 
 ### Other
 
+- Normalize custom lifecycle roles in the separate history-prefix dataset builder ([pm-rl-prefix-status-roles](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-prefix-status-roles.toon))
 - Bind a separate downstream evaluation panel to built-in trainer receipts ([pm-rl-loop-panel](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-loop-panel.toon))
 
 ## 2026.12.24 - 2026-12-24
