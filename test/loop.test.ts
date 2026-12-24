@@ -21,6 +21,7 @@ import extension, {
   promoteGenerationCore,
   readCompleteLoopItem,
   replayLoopPanelCandidate,
+  withRlController,
   resumeRlLoop,
   rlLoopStatus,
   runRlLoop,
@@ -116,17 +117,17 @@ test("loop panel review: promoted decision and policy card refuse missing or edi
   const decision = (await readEvaluationDecision(client, id)).evidence!;
   const file = join(pmRoot, "decisions", `${step.id}.toon`);
   renameSync(file, `${file}.removed`);
-  await assert.rejects(readEvaluationDecision(client, id), refusal("eval_plan_drift"));
-  await assert.rejects(exportPolicyCard(client, id), refusal("card_drift"));
-  await assert.rejects(replayPolicyCard(client, card), refusal("card_drift"));
+  await assert.rejects(readEvaluationDecision(client, id), refusal("loop_panel_drift"));
+  await assert.rejects(exportPolicyCard(client, id), refusal("loop_panel_drift"));
+  await assert.rejects(replayPolicyCard(client, card), refusal("loop_panel_drift"));
   renameSync(`${file}.removed`, file);
   assert.ok(decision.inputs.some((entry) => entry.id === step.id));
   const raw = JSON.parse(step.body!);
   const result = { ...raw.result, candidate_mean: 1 };
   await client.update(step.id, { body: JSON.stringify({ ...raw, result, digest: hashJson(result) }) });
-  await assert.rejects(readEvaluationDecision(client, id), refusal("eval_plan_drift"));
-  await assert.rejects(exportPolicyCard(client, id), refusal("card_drift"));
-  await assert.rejects(replayPolicyCard(client, card), refusal("card_drift"));
+  await assert.rejects(readEvaluationDecision(client, id), refusal("loop_panel_drift"));
+  await assert.rejects(exportPolicyCard(client, id), refusal("loop_panel_drift"));
+  await assert.rejects(replayPolicyCard(client, card), refusal("loop_panel_drift"));
 });
 
 test("loop panel review: equal rewards remain exact at a zero regression bound", () => {
@@ -177,6 +178,124 @@ test("loop panel review: a running panel accepts only the expected observations"
   await recordPlanEvaluation(client, `${id}-g1`, PANEL_CASES.map(({ id }) => ({ id, candidate: 1, incumbent: 0 })));
   await assert.rejects(rlLoopStatus(client, id), refusal("eval_plan_drift"));
   await assert.rejects(resumeRlLoop(client, coordinates, { id, approval }), refusal("eval_plan_drift"));
+});
+
+test("loop panel round 2: a matching loop plan refuses a missing or edited primary receipt", async () => {
+  const { client, pmRoot } = await workspace();
+  const approval = await createApproval(client, "panel-approval", 1);
+  const id = "primary-proof";
+  const coordinates = { pmRoot, author: "pm-rl" };
+  const cases = Array.from({ length: 64 }, (_, n) => ({ id: `case-${n}`, unit: `unit-${n}`, feature: 0.1 + n / 1000, rewards: [0, 1] }));
+  const config = { ...PANEL_CONFIG, budget: PANEL_COLLECTION + cases.length, downstream_panel: { ...PANEL, cases, samples: cases.length } };
+  await assert.rejects(runRlLoop(client, coordinates, { id, config, approval, onPhase(phase) {
+    if (phase === "evaluate") throw new Error("interrupt primary proof");
+  } }), /interrupt primary proof/);
+  const candidate = `rl-${id}-g1`;
+  const plan = (await readEvaluationPlan(client, candidate))!.plan;
+  const report = await recordPlanEvaluation(client, candidate, cases.map(({ id }) => ({ id, candidate: 1, incumbent: 0 })));
+  assert.equal(report.verdict.decision, "promote");
+  const primary = parseLoopConfig(config);
+  const measured = replayLoop(primary);
+  const proxy = parseScoreRecord(loopPromotionScores(primary, measured.steps[0], 1, measured.receipts[0]).proxy_score, "proxy_score");
+  const manualScore = parseScoreRecord({ objective: plan.objective, objective_version: plan.objective_version, evaluation_context: plan.evaluation_context,
+    direction: plan.direction, scale: 1, seed_set: report.comparison, value: report.candidate_mean }, "manual score");
+  const step = (await readCompleteLoopItem(client, `${candidate}-step-evaluate`)).item;
+  const path = join(pmRoot, "decisions", `${step.id}.toon`);
+  renameSync(path, `${path}.removed`);
+  const promote = () => promoteGenerationCore(client, coordinates, candidate, approval, proxy, manualScore, "Attempt with a fixed-plan score");
+  await assert.rejects(promote(), refusal("loop_panel_drift"));
+  renameSync(`${path}.removed`, path);
+  const raw = JSON.parse(step.body!);
+  const result = { ...raw.result, candidateHeldOutMean: 1 };
+  await client.update(step.id, { body: JSON.stringify({ ...raw, result, digest: hashJson(result) }) });
+  await assert.rejects(promote(), refusal("loop_panel_drift"));
+  assert.equal(generationSpecOf((await readCompleteLoopItem(client, candidate)).item.body!).promoted, false);
+});
+
+test("loop panel round 2: promoted readers and recovery require the primary and panel receipts", async () => {
+  const { root, pmRoot, client, harness } = await workspace();
+  const approval = await createApproval(client, "panel-approval", 1);
+  const id = "both-phase-receipts";
+  const report = await runLoopCommand(harness, pmRoot, root, id, PANEL_CONFIG, approval);
+  assert.equal(report.promoted, 1);
+  const candidate = report.generations[0].item;
+  const card = await exportPolicyCard(client, candidate);
+  const decision = (await readEvaluationDecision(client, candidate)).evidence!;
+  const verifyRefusal = async () => {
+    await assert.rejects(readEvaluationDecision(client, candidate), refusal("loop_panel_drift"));
+    await assert.rejects(exportPolicyCard(client, candidate), refusal("loop_panel_drift"));
+    await assert.rejects(replayPolicyCard(client, card), refusal("loop_panel_drift"));
+    await assert.rejects(resumeRlLoop(client, { pmRoot, author: "pm-rl" }, { id, approval }), refusal("loop_panel_drift"));
+  };
+  for (const phase of ["evaluate", "panel"]) {
+    const step = (await readCompleteLoopItem(client, `${candidate}-step-${phase}`)).item;
+    const path = join(pmRoot, "decisions", `${step.id}.toon`);
+    renameSync(path, `${path}.removed`);
+    await verifyRefusal();
+    renameSync(`${path}.removed`, path);
+    assert.ok(decision.inputs.some((entry) => entry.id === step.id));
+    const raw = JSON.parse(step.body!);
+    const result = { ...raw.result, changed: true };
+    await client.update(step.id, { body: JSON.stringify({ ...raw, result, digest: hashJson(result) }) });
+    await verifyRefusal();
+    await client.update(step.id, { body: step.body });
+  }
+});
+
+test("loop panel round 2: the promoted evidence also protects the training receipt used by recovery", async () => {
+  const { root, pmRoot, client, harness } = await workspace();
+  const approval = await createApproval(client, "panel-approval", 1);
+  const report = await runLoopCommand(harness, pmRoot, root, "train-citation", PANEL_CONFIG, approval);
+  assert.equal(report.promoted, 1);
+  const candidate = report.generations[0].item;
+  const step = (await readCompleteLoopItem(client, `${candidate}-step-train`)).item;
+  const raw = JSON.parse(step.body!);
+  const result = { ...raw.result, candidateHeldOutMean: 1 };
+  await client.update(step.id, { body: JSON.stringify({ ...raw, result, digest: hashJson(result) }) });
+  await assert.rejects(readEvaluationDecision(client, candidate), refusal("loop_panel_drift"));
+  await assert.rejects(resumeRlLoop(client, { pmRoot, author: "pm-rl" }, { id: "train-citation", approval }), refusal("loop_panel_drift"));
+});
+
+test("loop panel round 2: decimal ties survive measurement and a billionth loss still refuses", () => {
+  const increasing = { id: "increasing", unit: "workflow", feature: 1, rewards: [0.01, 0.25] };
+  const decreasing = { id: "decreasing", unit: "workflow", feature: 1, rewards: [0.25, 0.01] };
+  const tied = parseLoopConfig({ ...PANEL_CONFIG, downstream_panel: { ...PANEL, cases: [increasing, decreasing] } });
+  const design = tied.downstreamPanel!;
+  const primary = replayLoop(tied).receipts[0];
+  const rows = loopPanelObservations(design, { ...primary, source: banditCheckpoint(Math.log(3)), candidate: banditCheckpoint(0) });
+  assert.equal(evaluatePlan(loopPanelPlan(design, "candidate", "incumbent", "version"), rows).unit_guard?.violations, 0);
+  for (const loss of [0, 1e-9]) {
+    const cases = [{ ...increasing, feature: 0 }, decreasing];
+    const config = parseLoopConfig({ ...PANEL_CONFIG, downstream_panel: { ...PANEL, cases } });
+    const receipt = replayLoop(config).receipts[0];
+    const p = 0.75 + loss / 0.24;
+    const design = config.downstreamPanel!;
+    const rows = loopPanelObservations(design, { ...receipt, source: banditCheckpoint(Math.log(3)), candidate: banditCheckpoint(Math.log(p / (1 - p))) });
+    assert.deepEqual(rows[0], { id: "decreasing", incumbent: 0.07, candidate: loss === 0 ? 0.07 : 0.069999999 });
+    assert.equal(evaluatePlan(loopPanelPlan(design, "candidate", "incumbent", "version"), rows).unit_guard?.violations, loss === 0 ? 0 : 1);
+  }
+});
+
+test("loop panel round 2: a generic panel step preserves the released receipt and retry behavior", async () => {
+  const { client, pmRoot } = await workspace();
+  const approval = await createApproval(client, "panel-approval", 1);
+  const request = { id: "generic-phase", approval, recoveryCommand: "resume generic phase" };
+  const execute = (task: Parameters<typeof withRlController>[4]) => withRlController(client, { pmRoot, author: "pm-rl" }, request, new AbortController().signal, task);
+  const input = { count: 1 };
+  const result = { value: 7 };
+  const noRepeat = async () => assert.fail("A completed generic step executed again");
+  await assert.rejects(execute(async (step) => {
+    assert.deepEqual(await step("panel", input, async () => {
+      await readCompleteLoopItem(client, approval);
+      return result;
+    }), result);
+    const item = (await readCompleteLoopItem(client, "generic-phase-step-panel")).item;
+    assert.deepEqual(JSON.parse(item.body!), { format: "pm-rl/loop-step/1", key: "generic-phase-step-panel",
+      input: hashJson(input), state: "complete", result, digest: hashJson(result) });
+    assert.deepEqual(await step("panel", input, noRepeat), result);
+    throw new Error("released controller interrupted");
+  }), /released controller interrupted/);
+  assert.deepEqual(await execute((step) => step("panel", input, noRepeat)), result);
 });
 
 test("loop panel: passing evidence promotes and preserves the primary score and successor schedule", async () => {

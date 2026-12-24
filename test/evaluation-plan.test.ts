@@ -49,6 +49,19 @@ async function workspace() {
 /** A held-out score for the planned objective and comparison context. */
 function score(overrides: Partial<ScoreRecord> = {}): ScoreRecord { return { objective: "episode_return", objective_version: "v1", evaluation_context: "held-out", direction: "maximize", seed_set: evaluationComparison(plan()), scale: 1, value: 1, ...overrides }; }
 
+test("loop panel round 2: ordinary fixed evidence keeps a collection Run with a panel-like name", async () => {
+  const { client } = await workspace();
+  const p = plan();
+  const registered = await registerEvaluationPlan(client, p);
+  const body = { ...spec(p.incumbent, [`${p.candidate}-step-panel`]), evaluation_plan: registered.comparison };
+  const candidate = await generation(client, p.candidate, body);
+  await recordPlanEvaluation(client, p.candidate, observations());
+  const { evidence } = await readEvaluationDecision(client, p.candidate);
+  assert.ok(evidence?.inputs.some((input) => input.id === `${p.candidate}-step-panel`));
+  const prospective = { ...candidate, body: `\`\`\`json\n${JSON.stringify({ ...body, evaluation_evidence: evidence })}\n\`\`\`` };
+  assert.deepEqual((await readEvaluationDecision(client, p.candidate, true, prospective)).evidence, evidence);
+});
+
 test("loop panel review: a hand-written candidate cannot exempt a protected cohort", async () => {
   const { client } = await workspace();
   const manualSeed = { ...spec(), training_config: { configuration: { downstream_panel: {} } } };

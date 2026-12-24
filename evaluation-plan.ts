@@ -7,13 +7,13 @@ import { createCausalEvaluationArtifact, evaluationBirthIdentity, validateCausal
 import { listMutationEvents } from "@unbrained/pm-cli/sdk";
 import { dirname } from "node:path";
 import { createPmCliExpectedError, EXIT_CODE, isPmCliExpectedError, readSettings } from "@unbrained/pm-cli/sdk/runtime";
-import { withWriteHistoryFence, createVerifiedItem, extractGenerationSpec, generationProvenance, hashJson, readCompleteLoopItem, captureDecisionInputs, verifyTerminalEvaluationReceipt, verifyDecisionEvidence, readLoopPanelPhase, replayLoopPanelCandidate, verifyLoopPanelReport, type JsonValue } from "./index.ts";
+import { withWriteHistoryFence, createVerifiedItem, extractGenerationSpec, generationProvenance, hashJson, readCompleteLoopItem, captureDecisionInputs, verifyTerminalEvaluationReceipt, verifyDecisionEvidence, verifyCompletedDecisionReceipt, readLoopPanelPhase, replayLoopPanelCandidate, verifyLoopPanelReport, type JsonValue } from "./index.ts";
 import { decidePromotion, type PromotionCriterion, type PromotionDecision } from "./promotion.ts";
 import { enforceShadowComparison, shadowEvidenceIds } from "./shadow.ts";
 import { rethrowOperationalRead } from "./refuse.ts";
 import { canonicalizeEvaluationContext, canonicalizeGenerationSpec, canonicalizeIdentifier, canonicalizeScoreRecord, parseScoreRecord, type GenerationSpec, type ScoreRecord, type EvaluationEvidence } from "./lineage.ts";
 import { readSeries } from "./series.ts";
-import { LOOP_PANEL_SELECTION, loopPanelReceipt } from "./loop-panel.ts";
+import { LOOP_PANEL_SELECTION, loopPanelReceipt, loopPanelReceiptIds, refuseLoopPanelDrift, rethrowLoopPanelDrift } from "./loop-panel.ts";
 
 /** Stable refusals available to SDK consumers and CLI agents. */
 export type EvaluationPlanRefusal = "eval_plan_invalid" | "eval_plan_drift" | "eval_plan_late" | "eval_plan_missing" | "eval_plan_evidence" | "eval_plan_stopping" | "eval_plan_refused" | "eval_unit_regression" | CohortRefusal | JsonEncodingRefusal;
@@ -122,7 +122,10 @@ function refuseUnitRegression(record: string, guard: NonNullable<EvaluationPlanR
 
 /** Strict bounded schema shared by stored promotion receipts and evaluator-produced graphs. */
 export function parseEvaluationEvidence(value: unknown): EvaluationEvidence {
-  const row = object(value, ["format", "comparison", "inputs", "digest"]);
+  const keys = ["format", "comparison", "inputs", "digest"];
+  const panel = value !== null && typeof value === "object" && Object.hasOwn(value, "loop_panel");
+  const row = object(value, panel ? [...keys, "loop_panel"] : keys);
+  if (panel && (row.format !== "pm-rl/evaluation-evidence/1" || row.loop_panel !== true)) refuse("eval_plan_evidence");
   if ((row.format !== "pm-rl/evaluation-evidence/1" && row.format !== "pm-rl/evaluation-evidence/2") || typeof row.comparison !== "string" || !/^[a-f0-9]{64}$/.test(row.comparison) || !Array.isArray(row.inputs) || row.inputs.length === 0 || row.inputs.length > 10_000) refuse("eval_plan_evidence");
   const inputs = Array.from(row.inputs, (input) => {
     const ref = object(input, input !== null && typeof input === "object" && Object.hasOwn(input, "at") ? ["id", "digest", "at"] : ["id", "digest"]);
@@ -132,7 +135,7 @@ export function parseEvaluationEvidence(value: unknown): EvaluationEvidence {
     return { id: ref.id, digest: ref.digest, ...(ref.at === undefined ? {} : { at: ref.at as string }) };
   });
   if (new Set(inputs.map((input) => input.id)).size !== inputs.length) refuse("eval_plan_evidence");
-  const body = { format: row.format as EvaluationEvidence["format"], comparison: row.comparison, inputs };
+  const body = { format: row.format as EvaluationEvidence["format"], ...(panel ? { loop_panel: true as const } : {}), comparison: row.comparison, inputs };
   if (row.digest !== hashJson(body as unknown as JsonValue)) refuse("eval_plan_evidence");
   return { ...body, digest: row.digest as string };
 }
@@ -152,12 +155,12 @@ function hashDecisionIdentity(item: Pick<GetResult["item"], "id" | "type" | "bod
     ...(item.type === "Run" ? { environment: item.environment ?? null, policy: item.component ?? null, metrics: readSeries((item.notes ?? []).map((note) => note.text)).events as unknown as JsonValue } : {}) });
 }
 /** Seal precisely the records read by this execution, including history-only collection sources. */
-export function evaluationEvidence(comparison: string, inputs: readonly GetResult["item"][], versions?: ReadonlyMap<string, string>): EvaluationEvidence {
-  return sealEvaluationInputs(comparison, inputs.map((item) => ({ id: item.id, digest: evaluationInputDigest(item, comparison), ...(versions === undefined ? {} : { at: versions.get(item.id)! }) })));
+export function evaluationEvidence(comparison: string, inputs: readonly GetResult["item"][], versions?: ReadonlyMap<string, string>, panel = false): EvaluationEvidence {
+  return sealEvaluationInputs(comparison, inputs.map((item) => ({ id: item.id, digest: evaluationInputDigest(item, comparison), ...(versions === undefined ? {} : { at: versions.get(item.id)! }) })), panel);
 }
 /** Seal a complete citation set in canonical SDK identity order. */
-function sealEvaluationInputs(comparison: string, inputs: EvaluationEvidence["inputs"]): EvaluationEvidence {
-  const body = { format: "pm-rl/evaluation-evidence/1" as const, comparison, inputs: [...inputs].sort((a, b) => Buffer.compare(Buffer.from(a.id), Buffer.from(b.id))) };
+function sealEvaluationInputs(comparison: string, inputs: EvaluationEvidence["inputs"], panel: boolean): EvaluationEvidence {
+  const body = { format: "pm-rl/evaluation-evidence/1" as const, ...(panel ? { loop_panel: true as const } : {}), comparison, inputs: [...inputs].sort((a, b) => Buffer.compare(Buffer.from(a.id), Buffer.from(b.id))) };
   return parseEvaluationEvidence({ ...body, digest: hashJson(body as unknown as JsonValue) });
 }
 /** Reject unknown keys so no apparent design choice disappears from comparison identity. */
@@ -765,20 +768,28 @@ export async function readEvaluationDecision(client: PmClient, candidate: string
   const candidateItem = inputs.find((item) => item.id === canonicalCandidate && item.type === "Generation");
   if (projected === undefined && candidateItem !== undefined && captured.value.registered !== null) await verifyTerminalEvaluationReceipt(client, candidateItem);
   const retained = candidateItem === undefined ? undefined : extractGenerationSpec(String(candidateItem.body), "Promotion evidence").evaluation_evidence;
-  const panelId = `${canonicalCandidate}-step-panel`;
   const expected = retained ?? (prospective === undefined ? undefined : extractGenerationSpec(String(prospective.body), "Prospective evaluation evidence").evaluation_evidence);
-  if (expected?.inputs.some((input) => input.id === panelId)) {
-    const phase = await optionalItem(client, panelId);
-    if (phase === null) refuse("eval_plan_drift", panelId);
-    inputs.push(phase);
-  }
-  const evidence = captured.value.registered === null ? null : evaluationEvidence(captured.value.registered.comparison, inputs);
+  inputs.push(...await readLoopPanelCitations(client, canonicalCandidate, expected));
+  const evidence = captured.value.registered === null ? null : evaluationEvidence(captured.value.registered.comparison, inputs, undefined, expected?.loop_panel);
   if (retained !== undefined && evidence?.digest !== retained.digest) {
     const digests = new Map(retained.inputs.map((input) => [input.id, input.digest]));
     const changed = evidence?.inputs.find((input) => digests.get(input.id) !== input.digest)?.id ?? retained.inputs.find((input) => !evidence?.inputs.some((current) => current.id === input.id))?.id;
     refuse("eval_plan_drift", changed ?? canonicalCandidate);
   }
   return { ...captured.value, evidence };
+}
+
+/** Recheck the live and certified history of every cited loop promotion phase. @internal */
+export async function readLoopPanelCitations(client: PmClient, candidate: string, evidence?: EvaluationEvidence): Promise<GetResult["item"][]> {
+  if (evidence?.loop_panel !== true) return [];
+  return Promise.all(loopPanelReceiptIds(candidate).map(async (id) => {
+    try {
+      const { item } = await readCompleteLoopItem(client, id);
+      if (!evidence.inputs.some((input) => input.id === id && input.digest === evaluationInputDigest(item, evidence.comparison))) refuseLoopPanelDrift(id);
+      await verifyCompletedDecisionReceipt(client, id, storedJson(item.body) as Record<string, unknown>);
+      return item;
+    } catch (error) { return rethrowLoopPanelDrift(error, id); }
+  }));
 }
 /** Gate CLI, controller and recovery promotions through the same read-derived evidence graph. */
 export async function enforceEvaluationPlan(client: PmClient, candidate: string, score: ScoreRecord): Promise<void> {
@@ -791,11 +802,7 @@ export async function enforceEvaluationDecision(client: PmClient, candidate: str
   if (decision.report === null) refuse("eval_plan_missing", decision.registered.id);
   const prefix = label((await identifierClient(client).config("project", "get", "id_prefix")).nested_setting!.value);
   if (decision.registered.plan.selection === LOOP_PANEL_SELECTION) {
-    const replay = await replayLoopPanelCandidate(client, decision.registered).catch((error: unknown) => {
-      rethrowOperationalRead(error);
-      if (error.context.code === "loop_write_conflict") throw error;
-      return null;
-    });
+    const replay = await replayLoopPanelCandidate(client, decision.registered);
     if (replay !== null) {
       const { id, comparison, plan } = decision.registered;
       const primary = parseScoreRecord(replay.primary, "primary held-out score");
@@ -805,8 +812,10 @@ export async function enforceEvaluationDecision(client: PmClient, candidate: str
       verifyLoopPanelReport(phase.receipt, loopPanelReceipt(plan.population, decision.report));
       await verifyFixedObservations(client, plan.candidate, comparison, replay.observations);
       if (hashJson(decision.report.verdict as unknown as JsonValue) !== hashJson(decision.report.aggregate_verdict as unknown as JsonValue)) verifyEvaluationVerdict(decision.registered, decision.report);
-      const inputs = decision.evidence!.inputs;
-      return sealEvaluationInputs(comparison, [...inputs.filter((input) => input.id !== phase.item.id), { id: phase.item.id, digest: evaluationInputDigest(phase.item, comparison) }]);
+      const receipts = [...replay.primaryReceipts, phase.item];
+      const ids = loopPanelReceiptIds(plan.candidate);
+      return sealEvaluationInputs(comparison, [...decision.evidence!.inputs.filter((input) => !ids.includes(input.id)),
+        ...receipts.map((item) => ({ id: item.id, digest: evaluationInputDigest(item, comparison) }))], true);
     }
   }
   verifyEvaluationScore(decision.registered, decision.report, score, prefix);

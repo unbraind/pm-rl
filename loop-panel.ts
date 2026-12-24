@@ -1,10 +1,31 @@
 import { banditProbability, validatedBanditDatasets, type BanditCheckpoint, type BanditDatasets, type BanditExample, type BanditGeneration } from "./bandit.ts";
 import { parseEvaluationPlan, type EvaluationObservation, type EvaluationPlanReport } from "./evaluation-plan.ts";
 import { hashJson, type JsonValue } from "./index.ts";
-import { asJsonObject, expectedFail } from "./refuse.ts";
+import { EXIT_CODE } from "@unbrained/pm-cli/sdk/runtime";
+import { asJsonObject, expectedFail, rethrowOperationalRead } from "./refuse.ts";
 
 /** Identifies the fixed plan whose aggregate gate is supplied by the loop's primary evaluator. @internal */
 export const LOOP_PANEL_SELECTION = "all-loop-panel-cases";
+
+/** Native phases that support a loop panel promotion. @internal */
+export const LOOP_PRIMARY_PHASES = ["train", "evaluate"] as const;
+/** Loop-owned downstream phase. @internal */
+export const LOOP_PANEL_PHASE = "panel";
+/** Receipt identities used by both the writer and evidence readers. @internal */
+export function loopPanelReceiptIds(candidate: string): string[] {
+  return [...LOOP_PRIMARY_PHASES, LOOP_PANEL_PHASE].map((phase) => `${candidate}-step-${phase}`);
+}
+
+/** Give missing or changed panel dependencies one stable refusal. @internal */
+export function refuseLoopPanelDrift(id: string): never {
+  expectedFail(`Restore certified loop panel evidence for ${id}.`, "loop_panel_drift", EXIT_CODE.CONFLICT);
+}
+/** Preserve operational failures while refusing broken loop evidence. @internal */
+export function rethrowLoopPanelDrift(error: unknown, id: string): never {
+  rethrowOperationalRead(error);
+  if (error.context.code === "loop_write_conflict" || error.context.code === "loop_panel_drift") throw error;
+  return refuseLoopPanelDrift(id);
+}
 
 /** One policy-independent, fixed downstream design. @internal */
 export interface LoopPanel {
@@ -80,11 +101,11 @@ export function loopPanelObservations(panel: LoopPanel, receipt: BanditGeneratio
   return panel.design.cases.map((row) => ({ id: row.id, incumbent: panelReward(receipt.source, row), candidate: panelReward(receipt.candidate, row) }));
 }
 
-/** Weight the reward difference so a policy-independent reward stays exact. */
+/** Quantize paired panel rewards once, before the exact decimal guard. */
 function panelReward(policy: BanditCheckpoint, row: BanditExample): number {
   const [zero, one] = row.rewards;
   const probability = banditProbability(policy, row);
-  return zero <= one ? zero + (one - zero) * probability : one + (zero - one) * (1 - probability);
+  return Number(((1 - probability) * zero + probability * one).toFixed(12));
 }
 
 /** Keep the existing per-unit guard's outcome and both evidence identities. @internal */
