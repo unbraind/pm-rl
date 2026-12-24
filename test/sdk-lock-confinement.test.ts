@@ -1,6 +1,6 @@
 /** Published SDK lock refusals, package translations and native filesystem interleavings. */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -52,7 +52,15 @@ for (const name of ["lock", "lease", "transaction"] as const) {
   });
 }
 
-test("SDK late-open replacement refuses without touching the foreign directory", { skip: process.platform !== "linux" && "Requires Linux procfs lock binding" }, async () => {
+/** Report whether the SDK can bind a lock to an open directory here instead of falling back to its pathname. */
+function bindsDirectories(directory: string): boolean {
+  if (process.platform !== "linux") return false;
+  const descriptor = openSync(directory, "r");
+  try { return realpathSync(`/proc/self/fd/${descriptor}`) === realpathSync(directory); } catch { return false; }
+  finally { closeSync(descriptor); }
+}
+
+test("SDK late-open replacement refuses without touching the foreign directory", async () => {
   const root = mkdtempSync(join(tmpdir(), "rl-sdk-late-swap-"));
   try {
     const state = join(root, "state"), outside = join(root, "outside"); mkdirSync(state); mkdirSync(outside);
@@ -72,7 +80,10 @@ test("SDK late-open replacement refuses without touching the foreign directory",
     try { outcome = await acquireLock(state, "confined", 30, "lock-test", false, false, 0).catch((error: unknown) => error); }
     finally { hook.mock.restore(); }
     assert.ok(swapped, "the directory swap must reach the exclusive lock open");
-    assert.deepEqual(readdirSync(outside), ["sentinel"], "the replacement directory must contain no stray lock");
+    // Only the pathname fallback can still leave an empty lock behind.
+    const strays = bindsDirectories(outside) ? [] : ["confined.lock"];
+    assert.deepEqual(readdirSync(outside).sort(), [...strays, "sentinel"], "the replacement directory must contain no stray lock");
+    for (const stray of strays) assert.equal(readFileSync(join(outside, stray)).length, 0);
     assert.equal(readFileSync(sentinel, "utf8"), "retain foreign bytes");
     assert.ok(refusal("lock_path_unsafe", EXIT_CODE.CONFLICT)(outcome), String(outcome));
   } finally { rmSync(root, { recursive: true, force: true }); }
