@@ -7,7 +7,7 @@ import { closeSync, fsyncSync, openSync, writeFileSync } from "node:fs";
 import { fitBanditBatch } from "./bandit.ts";
 import type { ProcessCompletion, ProcessInput } from "./process.ts";
 import { createHash } from "node:crypto";
-import { isMainInvocation } from "./scripts/script-launcher.ts";
+import { isMainInvocation, readText } from "./scripts/script-launcher.ts";
 
 /** Publish exclusive, fsynced files before emitting completion; never overwrite a prior checkpoint. */
 export function writeTrainerArtifact(name: string, value: unknown, maximumBytes?: number): void {
@@ -19,8 +19,7 @@ export function writeTrainerArtifact(name: string, value: unknown, maximumBytes?
 }
 /** Train on the actual collected actions and rewards, retaining measured resources and full lineage. */
 export async function runReferenceTrainer(stdin: Readable = process.stdin, stdout: Writable = process.stdout, directory = "."): Promise<void> {
-  let text = "";
-  for await (const chunk of stdin) text += String(chunk);
+  const text = await readText(stdin);
   const { job: rawJob, input } = parseBoundedJson(text) as { job: string; input: ProcessInput };
   const { job, format, marker } = trainerJobIdentity(rawJob);
   const start = performance.now();

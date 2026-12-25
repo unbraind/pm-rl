@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { fitPrefix, type PrefixCheckpoint } from "./prefix.ts";
 import { trainerJobIdentity, writeTrainerArtifact, writeTrainerCompletion } from "./process-bandit.ts";
 import type { ProcessInput, ProcessCompletion } from "./process.ts";
-import { isMainInvocation } from "./scripts/script-launcher.ts";
+import { isMainInvocation, readText } from "./scripts/script-launcher.ts";
 import { encodeCheckpointArtifacts, type CheckpointArtifact } from "./checkpoint-artifacts.ts";
 
 /** Resolve the trusted packaged trainer for both source and installed JavaScript execution. */
@@ -16,8 +16,7 @@ export function prefixTrainerArgv(moduleUrl = import.meta.url): readonly string[
 }
 /** Run one fit, measuring actual work and publishing exclusive fsynced artifacts before completion. */
 export async function runPrefixTrainer(stdin: Readable, stdout: Writable, directory: string): Promise<void> {
-  let text = "";
-  for await (const chunk of stdin) text += String(chunk);
+  const text = await readText(stdin);
   const { job: rawJob, input, artifactRoot = directory } = parseBoundedJson(text) as { job: string; input: ProcessInput<PrefixCheckpoint>; artifactRoot?: string };
   const { job, format } = trainerJobIdentity(rawJob);
   const start = performance.now(); const cpu = process.cpuUsage();

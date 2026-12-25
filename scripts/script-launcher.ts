@@ -12,6 +12,7 @@
  */
 
 import { realpathSync } from "node:fs";
+import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -50,6 +51,31 @@ export function isMainInvocation(argv: readonly string[], moduleUrl: string, all
   try { resolvedEntry = realpathSync(entry); }
   catch (error) { if (allowMissingEntry) return false; throw error; }
   return resolvedEntry === realpathSync(fileURLToPath(moduleUrl));
+}
+
+/**
+ * Reads a whole UTF-8 stream, such as a trainer's standard input.
+ *
+ * A character can be split between two chunks, so decoding each chunk on its
+ * own would replace it. The decoder keeps the incomplete bytes instead.
+ *
+ * @param stream - Text or binary chunks; text chunks pass through unchanged.
+ * @param maximumBytes - Stop reading once the stream exceeds this size.
+ * @param refusal - Message of the error thrown for an oversized stream.
+ * @returns The complete text, or `""` when the stream was empty.
+ * @throws When the stream exceeds `maximumBytes`.
+ */
+export async function readText(stream: AsyncIterable<string | Uint8Array>, maximumBytes = Infinity, refusal = "input_limit"): Promise<string> {
+  const decoder = new StringDecoder("utf8");
+  const parts: string[] = [];
+  let bytes = 0;
+  for await (const chunk of stream) {
+    bytes += Buffer.byteLength(chunk);
+    if (bytes > maximumBytes) throw new Error(refusal);
+    parts.push(typeof chunk === "string" ? chunk : decoder.write(Buffer.from(chunk)));
+  }
+  parts.push(decoder.end());
+  return parts.join("");
 }
 
 /**

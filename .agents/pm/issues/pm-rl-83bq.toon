@@ -1,0 +1,29 @@
+id: pm-rl-83bq
+title: Trainers garble names whose characters are split between two input chunks
+description: "Every trainer decodes each chunk of its request on its own. A character split between two chunks is replaced, so names in the lineage or the path of the output folder change and the run is refused or fails."
+type: Issue
+status: closed
+priority: 2
+tags[2]: encoding,trainer
+created_at: "2026-12-25T22:27:22.177Z"
+updated_at: "2026-12-25T22:27:24.857Z"
+deadline: "2027-01-01T22:27:22.177Z"
+closed_at: "2026-12-25T22:27:24.829Z"
+completed_at: "2026-12-25T22:27:24.829Z"
+author: claude-orchestrator
+estimated_minutes: 45
+acceptance_criteria: "All trainers read a request unchanged, however it is split."
+severity: medium
+repro_steps: Send a trainer request with the lineage name Größe and split it inside the ö.
+resolution: All trainers and pm rl log read their input through one shared decoder.
+expected_result: The receipt contains Größe.
+actual_result: Both new checks pass and fail with the old trainers.
+component: trainer
+files[3]{path,scope}:
+  scripts/script-launcher.ts,project
+  test/process.test.ts,project
+  test/prefix.test.ts,project
+tests[1]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,source_ref}}:
+  node --test test/process.test.ts test/prefix.test.ts,project,900,claude-orchestrator,"2026-12-25T22:27:23.436Z",local_mutation,fix/trainer-input-decoding
+close_reason: "Fixed trainer requests in which characters such as umlauts were split between two input chunks. Names and folder paths now reach the bandit, prefix, language model and proposer trainers unchanged."
+body: Found while the same fault was fixed in pm-jira (pm-jira-tls-idle-reuse).

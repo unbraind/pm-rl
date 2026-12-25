@@ -9,12 +9,11 @@ import { trainLmStep, lmTrainingJson, serializeLmCheckpoint } from "./lm.ts";
 import { restoreLmProcessInput, lmFitTokens } from "./process-lm.ts";
 import type { ProcessCompletion, ProcessInput } from "./process.ts";
 import { trainerJobIdentity, writeTrainerCompletion } from "./process-bandit.ts";
-import { isMainInvocation } from "./scripts/script-launcher.ts";
+import { isMainInvocation, readText } from "./scripts/script-launcher.ts";
 
 /** Fit actual collected rewards, fsync the canonical checkpoint and then publish completion. */
 export async function runLmTrainer(stdin: Readable = process.stdin, stdout: Writable = process.stdout, directory = "."): Promise<void> {
-  let text = "";
-  for await (const chunk of stdin) text += String(chunk);
+  const text = await readText(stdin);
   const { job: rawJob, input } = parseBoundedJson(text) as { job: string; input: ProcessInput<{ readonly digest: string }> };
   const { job, format, marker } = trainerJobIdentity(rawJob);
   const start = performance.now(); const cpu = process.cpuUsage();

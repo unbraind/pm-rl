@@ -161,6 +161,13 @@ test("the shipped trainer writes real parameter updates and durable NDJSON recei
 });
 
 
+test("a trainer request keeps characters that are split between two chunks", async () => {
+  const { root } = await processWorkspace(); const input = { ...trainingInput(), lineage: { dataset: "Größe 🚀" } };
+  const request = Buffer.from(JSON.stringify({ job: "#Split", input }));
+  await runReferenceTrainer(Readable.from(Array.from(request, (_, at) => request.subarray(at, at + 1))), new Writable({ write(_chunk, _encoding, callback) { callback(); } }), root);
+  assert.deepEqual((JSON.parse(readFileSync(join(root, "completion.json"), "utf8")) as ProcessCompletion).lineage, input.lineage);
+});
+
 test("interrupted process publication retains committed reservations and transitions for reconciliation", async () => {
   const { client, coordinates, approval } = await processWorkspace(); const input = trainingInput(); const id = processJobId(input);
   await assert.rejects(reserveProcessJob(client, { ...coordinates, onTransition(context) { if (context.transition === "step_applied") throw new Error("reservation interruption"); } }, id, input, approval, allowance), /reservation interruption/);

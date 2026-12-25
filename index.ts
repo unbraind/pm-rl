@@ -216,7 +216,7 @@ import { constants as fsConstants, existsSync, lstatSync, readFileSync, realpath
 import { open, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path";
-import { StringDecoder } from "node:string_decoder";
+import { readText } from "./scripts/script-launcher.ts";
 
 import {
   defineBeforeMutationHook,
@@ -1547,13 +1547,7 @@ async function verifyRun(context: CommandHandlerContext): Promise<RlCommandResul
 export async function readStdin(
   stream: AsyncIterable<string | Uint8Array> = process.stdin,
 ): Promise<string> {
-  const decoder = new StringDecoder("utf8");
-  const chunks: string[] = [];
-  for await (const chunk of stream) {
-    chunks.push(typeof chunk === "string" ? chunk : decoder.write(Buffer.from(chunk)));
-  }
-  chunks.push(decoder.end());
-  return chunks.join("");
+  return readText(stream);
 }
 
 /**
