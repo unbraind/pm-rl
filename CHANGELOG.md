@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- Changelog automation test starts no telemetry ([pm-rl-changelog-fixture-telemetry](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-changelog-fixture-telemetry.toon))
 - Allow SDK imports from valid Node stdin entrypoints ([pm-rl-stdin](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-stdin.toon)) (recorded late, declared release v2026.07.31)
 - Use configured terminal status roles when projecting improver history ([pm-rl-history-status-roles](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-history-status-roles.toon)) (recorded late, declared release v2026.11.14)
 
