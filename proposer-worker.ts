@@ -3,7 +3,7 @@ import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { executeProposal, type ProposalExecution } from "./proposer-program.ts";
-import { isMainInvocation } from "./scripts/script-launcher.ts";
+import { isMainInvocation, readText } from "./scripts/script-launcher.ts";
 import type { ProcessInput } from "./process.ts";
 
 /** Packaged source files are readable, but tracker, dataset, credential and arbitrary filesystem reads are denied. */
@@ -14,8 +14,7 @@ export function proposerWorkerArgv(directory: string, moduleUrl = import.meta.ur
 }
 /** Emit a bounded completion; the trusted parent verifies it and fsyncs artifacts before publishing success. */
 export async function runProposerWorker(stdin: Readable, stdout: Writable, directory: string): Promise<void> {
-  let text = "";
-  for await (const chunk of stdin) { text += String(chunk); if (Buffer.byteLength(text) > 65_536) throw new Error("proposer_input_limit"); }
+  const text = await readText(stdin, 65_536, "proposer_input_limit");
   const { job, input } = JSON.parse(text) as { job: string; input: ProcessInput<ProposalExecution> };
   const start = performance.now(); const cpu = process.cpuUsage();
   const policy = executeProposal(input.proposal);

@@ -162,8 +162,9 @@ test("trainer IO publishes exact measured checkpoint evidence and validation ref
   const input: ProcessInput<PrefixCheckpoint> = { identity: {}, source, training: [], observations: [], training_config: { learning_rate: 0.25, steps: 1 }, lineage: {}, prefix: { rows: [{ prefix, label: 0 }], knobs } };
   let output = "";
   const sink = new Writable({ write(chunk: Buffer, _encoding, callback) { output += String(chunk); callback(); } });
-  const artifactRoot = mkdtempSync(join(tmpdir(), "rl-prefix-artifacts-"));
-  await runPrefixTrainer(Readable.from([JSON.stringify({ job: "#Synthetic", input, artifactRoot })]), sink, root);
+  const artifactRoot = mkdtempSync(join(tmpdir(), "rl-prefix-Größe-"));
+  const request = Buffer.from(JSON.stringify({ job: "#Synthetic", input, artifactRoot })); const cut = request.indexOf(0xc3) + 1;
+  await runPrefixTrainer(Readable.from([request.subarray(0, cut), request.subarray(cut)]), sink, root);
   const completion = JSON.parse(readFileSync(join(root, "completion.json"), "utf8")) as ProcessCompletion;
   writeFileSync(join(root, "runner.json"), JSON.stringify({ started_at: Date.now() - 1000 }));
   assert.equal(completion.job, normalizeRawItemId("#Synthetic"));
