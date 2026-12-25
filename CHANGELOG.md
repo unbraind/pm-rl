@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Changelog automation test starts no telemetry ([pm-rl-changelog-fixture-telemetry](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-changelog-fixture-telemetry.toon))
+
 ## 2026.12.25 - 2026-12-25
 
 ### Added
