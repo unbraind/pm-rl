@@ -1,0 +1,36 @@
+id: pm-rl-checkpoint-hang
+title: Two processes that reserve and advance training jobs can deadlock
+description: "A reservation locked the approval and every counted job first and then waited for the workspace lock. A peer that advances one of those jobs holds the workspace lock and waits for the item lock. Both wait until their lock limit: two minutes in the deep run of 2026-12-25, a lock conflict with shorter limits."
+type: Issue
+status: closed
+priority: 2
+tags[3]: ci,flaky,locks
+created_at: "2026-12-26T02:01:49.376Z"
+updated_at: "2026-12-26T03:46:10.440Z"
+deadline: "2027-01-08T00:00:00.000Z"
+closed_at: "2026-12-26T02:50:07.057Z"
+completed_at: "2026-12-26T02:50:07.057Z"
+author: claude-orchestrator
+estimated_minutes: 120
+acceptance_criteria: "Every transaction takes the workspace lock before item locks, a test fails when a reservation holds an item lock while it waits, and repeated concurrent promotions no longer stall."
+repro_steps: "Not reproducible in isolation: 60 repeats on Node 22.20 and 60 on Node 26.15, three at a time with coverage, all passed in about 30 s. It happened once in run 51859586216, job 160331182599, beside the full suite."
+resolution: "Reservations lock their evidence inside the transaction, so every transaction takes the workspace lock before item locks. A refusal before the write still reaches the caller unchanged."
+expected_result: A reservation that waits for the workspace lock holds no item lock.
+actual_result: "The new test finds rl-approval.lock without the fix and only the workspace lock with it, for process and search reservations."
+comments[6]{created_at,author,text}:
+  "2026-12-26T02:01:56.264Z",claude-orchestrator,"2026-12-26: a failure of this test now names the process ids and exit codes, every lock file with its owner, and the state of each job, and keeps the original error as its cause. Proved with a promoter limit of 900 ms: the message shows both processes, the lock owners and the jobs. With the unchanged limit the test passes."
+  "2026-12-26T02:02:41.761Z",claude-orchestrator,"2026-12-26: not a slow machine. All 1,784 other tests of the failing job were as fast as in the previous good run of the same job or faster; only this test took 121.2 s instead of 6.4 s. So both promoters waited for something that never came: a lock or their training process. A repeat with the new evidence runs until the first stall."
+  "2026-12-26T02:10:30.929Z",claude-orchestrator,"2026-12-26: the evidence is now also recorded after 60 s, while the promoters still wait, because they release their locks when they give up (review finding on #290). Proved with short limits: the report shows both processes running and each lock with its owner. Ruled out as cause: a stepped system clock. In 24 runs with one simulated step and 12 runs with a boot time that changes on every read, nothing stalled."
+  "2026-12-26T02:32:37.708Z",claude-orchestrator,"2026-12-26: cause found. The repeat stalled in run 112 of 127 with the new evidence: one process held sdk-workspace-transaction and waited for the item lock of its own job; the other held that item lock and rl-approval and waited for sdk-workspace-transaction. process.ts (reserveProcessJob) and meta.ts (reserveSearchCapacity) locked the evidence before the transaction."
+  "2026-12-26T03:00:51.304Z",claude-orchestrator,"2026-12-26, review of #292: the reservation check reads the approval again inside the transaction, because it can change while the call waits for the workspace lock. A reservation that loses a race for the last capacity now leaves a compensated journal entry, because the SDK writes the journal before the first step. It writes no item, and the same reservation succeeds as soon as capacity exists again. Both are covered by a test."
+  "2026-12-26T03:46:10.439Z",claude-orchestrator,"2026-12-26, second review of #292: a reservation that a peer overtakes reports superseded again, and a refusal reaches the caller as the first error, not as a copy from a later read. Repeats of the original test with the lock-order fix: 339 without a stall. Before the fix it stalled once in 127 runs with this evidence, so the deterministic test is the proof."
+files[5]{path,scope}:
+  meta.ts,project
+  process.ts,project
+  test/checkpoint-artifacts.test.ts,project
+  test/fixtures/checkpoint-promoter.ts,project
+  test/transaction-races.test.ts,project
+tests[1]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-name-pattern='holds no item lock' test/transaction-races.test.ts,project,300,claude-orchestrator,"2026-12-26T02:50:03.153Z",local_mutation,fix/reservation-lock-order
+close_reason: Fixed a deadlock between a process that reserves a training job and one that advances another
+body: ""

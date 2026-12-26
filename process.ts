@@ -361,18 +361,41 @@ export async function reserveProcessJob(client: PmClient, coordinates: ProcessCo
       if (!Number.isSafeInteger(total) || total > approved.budget[key]) expectedFail(`Approved ${key} budget exhausted.`, "process_budget_exhausted");
     }
   }
+  let writing = false;
+  let refusal: { readonly error: unknown } | undefined;
+  /**
+   * Keep a refusal from before the write, so that callers get it as it is and not as an interrupted publication.
+   * Only a conflict on an existing job is no refusal: a peer advanced it, and callers must read its current state.
+   */
+  const beforeWrite = async <T>(existing: boolean, operation: () => Promise<T>): Promise<T> => {
+    try { return await operation(); }
+    catch (error) {
+      if (!writing && !(existing && isPmCliExpectedError(error) && error.context.code === "loop_write_conflict")) refusal ??= { error };
+      throw error;
+    }
+  };
   const step: Omit<WorkspaceTransactionStep, "compensate"> = {
     id: "reserve",
-    async inspect() { return { state: await inspectReservation() === null ? "pending" : "applied" }; },
+    inspect: () => beforeWrite(true, async () => {
+      // The approval can change while this call waits for the workspace lock.
+      approved = await approvedResources(client, approval);
+      return { state: await inspectReservation() === null ? "pending" : "applied" };
+    }),
+    // The evidence is locked inside the transaction: every transaction takes the workspace lock before item locks.
+    // The opposite order deadlocks with a peer that advances one of the jobs counted here.
     async apply() {
-      await validateReservation();
-      if (await inspectReservation() !== null) return;
-      const job: ProcessJob<TrainerPolicy> = { format: "pm-rl/process-job/1", id, input: processDigest(input), binding: input.identity, approval: approved.id, budget_digest: approved.digest,
-        state: "planned", allowance, charge: allowance, settled: false, completion: null, outcome: "reserved" };
-      await createVerifiedItem(client, { id, type: "Task", tags: "rl-process-job", title: `Process trainer ${id.slice(-12)}`, body: encodeBoundedJson(job, MAX_TRACKER_RECORD_BYTES) });
+      await beforeWrite(false, () => withValidatedMutation(client, id, validateReservation, async () => {
+        writing = true;
+        if (await inspectReservation() !== null) return;
+        const job: ProcessJob<TrainerPolicy> = { format: "pm-rl/process-job/1", id, input: processDigest(input), binding: input.identity, approval: approved.id, budget_digest: approved.digest,
+          state: "planned", allowance, charge: allowance, settled: false, completion: null, outcome: "reserved" };
+        await createVerifiedItem(client, { id, type: "Task", tags: "rl-process-job", title: `Process trainer ${id.slice(-12)}`, body: encodeBoundedJson(job, MAX_TRACKER_RECORD_BYTES) });
+      }));
     },
   };
-  await withValidatedMutation(client, id, validateReservation, () => commitRetainingProcessState({ ...coordinates, transactionId: `${id}-reserve`, steps: [step] }));
+  await validateReservation();
+  try { await commitRetainingProcessState({ ...coordinates, transactionId: `${id}-reserve`, steps: [step] }); }
+  catch (error) { throw refusal === undefined ? error : refusal.error; }
   return reserved!;
 }
 /** Use the reservation write path's normalized immutable comparisons for read-only controller replay. */
