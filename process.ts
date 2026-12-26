@@ -365,18 +365,18 @@ export async function reserveProcessJob(client: PmClient, coordinates: ProcessCo
   let refusal: { readonly error: unknown } | undefined;
   /**
    * Keep a refusal from before the write, so that callers get it as it is and not as an interrupted publication.
-   * A write conflict is no refusal: a peer advanced the job, and callers must read its current state.
+   * Only a conflict on an existing job is no refusal: a peer advanced it, and callers must read its current state.
    */
-  const beforeWrite = async <T>(operation: () => Promise<T>): Promise<T> => {
+  const beforeWrite = async <T>(existing: boolean, operation: () => Promise<T>): Promise<T> => {
     try { return await operation(); }
     catch (error) {
-      if (!writing && !(isPmCliExpectedError(error) && error.context.code === "loop_write_conflict")) refusal ??= { error };
+      if (!writing && !(existing && isPmCliExpectedError(error) && error.context.code === "loop_write_conflict")) refusal ??= { error };
       throw error;
     }
   };
   const step: Omit<WorkspaceTransactionStep, "compensate"> = {
     id: "reserve",
-    inspect: () => beforeWrite(async () => {
+    inspect: () => beforeWrite(true, async () => {
       // The approval can change while this call waits for the workspace lock.
       approved = await approvedResources(client, approval);
       return { state: await inspectReservation() === null ? "pending" : "applied" };
@@ -384,7 +384,7 @@ export async function reserveProcessJob(client: PmClient, coordinates: ProcessCo
     // The evidence is locked inside the transaction: every transaction takes the workspace lock before item locks.
     // The opposite order deadlocks with a peer that advances one of the jobs counted here.
     async apply() {
-      await beforeWrite(() => withValidatedMutation(client, id, validateReservation, async () => {
+      await beforeWrite(false, () => withValidatedMutation(client, id, validateReservation, async () => {
         writing = true;
         if (await inspectReservation() !== null) return;
         const job: ProcessJob<TrainerPolicy> = { format: "pm-rl/process-job/1", id, input: processDigest(input), binding: input.identity, approval: approved.id, budget_digest: approved.digest,

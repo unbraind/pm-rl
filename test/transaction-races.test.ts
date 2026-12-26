@@ -1,7 +1,7 @@
 import { testTime } from "./support/depth.ts";
 /** Real ordinary SDK writers interleave every transaction boundary without workspace-lock assumptions. */
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
 import promises from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -211,6 +211,25 @@ test("a repeated reservation reports a peer that advances the job as superseded"
   finally { blocked.restore(); await release(); }
   await assert.rejects(pending, (error: unknown) => isPmCliExpectedError(error) && error.context.code === "superseded");
   assert.equal(reads, 2, "the peer wrote during the check inside the transaction");
+});
+
+test("a new reservation whose approval keeps changing reports the conflict and creates no job", { timeout: testTime(120_000) }, async (t) => {
+  const priorWait = process.env.PM_LOCK_WAIT_MS; process.env.PM_LOCK_WAIT_MS = "60000";
+  t.after(() => { if (priorWait === undefined) delete process.env.PM_LOCK_WAIT_MS; else process.env.PM_LOCK_WAIT_MS = priorWait; });
+  const w = await processWorkspace(); const peer = peerFor(w); const input = trainingInput(); const id = processJobId(input);
+  const approval = String((await readCompleteLoopItem(peer, w.approval)).item.body); const get = w.client.get.bind(w.client); let armed = false; let writes = 0;
+  // After every unlocked read of the approval the peer rewrites it with other spacing, so each locked comparison fails.
+  Object.assign(w.client, { get: (async (...args) => {
+    const result = await get(...args);
+    if (armed && args[0] === w.approval && !existsSync(join(w.pmRoot, "locks", `${w.approval}.lock`))) { writes += 1; await peer.update(w.approval, { body: `${approval}${"\n".repeat(writes)}` }); }
+    return result;
+  }) as PmClient["get"] });
+  const release = await acquireStateLock(w.pmRoot, "sdk-workspace-transaction", 600, "peer"); const blocked = workspaceWait(t);
+  const pending = reserveProcessJob(w.client, w.coordinates, id, input, w.approval, allowance);
+  try { await Promise.race([blocked.reached, pending]); armed = true; }
+  finally { blocked.restore(); await release(); }
+  await assert.rejects(pending, (error: unknown) => isPmCliExpectedError(error) && error.context.code === "loop_write_conflict");
+  assert.ok(writes >= 3, "every attempt met a changed approval"); assert.equal(await readProcessJob(peer, id), null);
 });
 
 test("loop receipt publication rejects a native ABA after completing its own write", async () => {
