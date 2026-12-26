@@ -10,7 +10,7 @@ import { PmClient } from "@unbrained/pm-cli/sdk/core";
 import { setActiveExtensionServices, createPmCliExpectedError, type ExtensionApi } from "@unbrained/pm-cli";
 import { init, isPmCliExpectedError, acquireLock, EXIT_CODE } from "@unbrained/pm-cli/sdk/runtime";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
-import extension, { hashJson, runRlLoop, resumeRlLoop, rlLoopStatus, loopLeaseLockId, loopProcessStartTime, loopProcessIdentityIO, LOOP_LEASE_TTL_SECONDS, type JsonValue } from "../index.ts";
+import extension, { hashJson, runRlLoop, resumeRlLoop, rlLoopStatus, loopLeaseLockId, loopProcessStartTime, loopProcessIdentityIO, processBirth, sameProcess, LOOP_LEASE_TTL_SECONDS, type JsonValue } from "../index.ts";
 import { parseStoredLoopGeneration, verifyStoredLoopGeneration, parseLoopConfig, generationTrainingConfig, runLoopGeneration } from "../loop.ts";
 import { readSeries, encodeEventSegments, type MetricEvent } from "../series.ts";
 import { configValue } from "./fixtures/systemone.ts";
@@ -303,7 +303,8 @@ test("reused PID with mismatched birth time recovers while the unrelated real pr
   try {
     const path = join(pmRoot, "locks", `${loopLeaseLockId("race")}.lock`);
     const record = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-    writeFileSync(path, JSON.stringify({ ...record, process_start_time: "1970-01-01T00:00:00.000Z" }));
+    // The former holder had this PID in another boot. Systems without a birth identity have only the start time.
+    writeFileSync(path, JSON.stringify({ ...record, process_start_time: "1970-01-01T00:00:00.000Z", ...(record.process_birth === undefined ? {} : { process_birth: "00000000-0000-4000-8000-000000000000:1" }) }));
     assert.equal((await resumeRlLoop(client, { pmRoot, author: "rl-test" }, { id: "race", approval })).promoted, 3);
     assert.equal(process.kill(winner.child.pid!, 0), true);
   } finally { winner.child.kill("SIGKILL"); await winner.result; }
@@ -428,6 +429,38 @@ test("live local PID with unavailable probing or missing recorded identity block
   const { hostname: omittedHost, ...legacy } = original; assert.equal(typeof omittedHost, "string");
   writeFileSync(path, JSON.stringify(legacy));
   assert.equal((await resumeRlLoop(client, { pmRoot, author: "rl-test" }, { id: "race", approval, forceTakeover: true })).promoted, 3);
+});
+
+test("a process is recognised by its boot and kernel tick, and a reused PID is not", () => {
+  const boot = "0f9b2c1e-5a34-4c1b-9d3e-7a6f5b4c3d2e"; const born = { start: "2026-12-26T02:08:30.690Z", birth: `${boot}:1001229919` };
+  for (const start of [born.start, "2026-12-26T02:08:31.690Z", "2026-12-26T03:08:30.690Z"]) assert.equal(sameProcess(born, { start, birth: born.birth }), true, `clock step to ${start}`);
+  // The same PID after one whole second, and the same PID and tick after a restart of the machine.
+  for (const birth of [`${boot}:1001230019`, "1f9b2c1e-5a34-4c1b-9d3e-7a6f5b4c3d2e:1001229919"]) assert.equal(sameProcess(born, { start: born.start, birth }), false, birth);
+  // Records of older versions have no birth: only the same start time counts.
+  for (const [recorded, current] of [[{ start: born.start }, born], [born, { start: born.start, birth: null }], [{ start: born.start, birth: 7 }, born]] as const) {
+    assert.equal(sameProcess(recorded, current), true);
+    assert.equal(sameProcess(recorded, { ...current, start: "2026-12-26T02:08:31.690Z" }), false);
+  }
+  const stat = `42 (name with ) parentheses) S ${Array(18).fill("0").join(" ")} 1234`; const exec = () => "";
+  const read = (file: string) => file === "/proc/42/stat" ? stat : `${boot}\n`;
+  assert.equal(processBirth(42, { read, exec }), `${boot}:1234`);
+  for (const broken of [() => "invalid", (file: string) => file === "/proc/42/stat" ? stat : "no boot", (file: string) => { if (file !== "/proc/42/stat") throw new Error("denied"); return stat; }]) assert.equal(processBirth(42, { read: broken, exec }), null);
+});
+
+test("a stepped system clock does not make a live controller look dead", { skip: process.platform === "linux" ? false : "only Linux derives the process start from the boot time" }, async () => {
+  const { client, pmRoot, approval } = await workspace();
+  const winner = launch(pmRoot, approval, "hold"); await winner.ready;
+  const path = join(pmRoot, "locks", `${loopLeaseLockId("race")}.lock`); const before = readFileSync(path, "utf8");
+  try {
+    for (const step of [1, -1, 30]) {
+      const processIdentityIO = { ...loopProcessIdentityIO, read: (file: string) => {
+        const text = loopProcessIdentityIO.read(file);
+        return file === "/proc/stat" ? text.replace(/^btime (\d+)$/mu, (_, seconds: string) => `btime ${Number(seconds) + step}`) : text;
+      } };
+      await assert.rejects(resumeRlLoop(client, { pmRoot, author: "rl-test" }, { id: "race", approval, processIdentityIO }), (error: unknown) => isPmCliExpectedError(error) && error.context.code === "loop_controller_active");
+      assert.equal(readFileSync(path, "utf8"), before, "the live holder keeps its lease");
+    }
+  } finally { winner.child.kill("SIGKILL"); await winner.result; }
 });
 
 test("identity publication atomically replaces the SDK record while recovery stays serialized", async () => {

@@ -12,7 +12,7 @@ import type { CommitWorkspaceTransactionOptions, WorkspaceTransactionStep, Works
 import type { GetResult, PmClient } from "@unbrained/pm-cli/sdk/core";
 import { EXIT_CODE, createPmCliExpectedError, isPmCliExpectedError, certifyCompleteListResult, normalizeItemId } from "@unbrained/pm-cli/sdk/runtime";
 import { banditCheckpoint, MAX_BANDIT_FIT_STEPS, type BanditCheckpoint, type BanditExample, type BanditObservation } from "./bandit.ts";
-import { certifyAppliedRevision, createVerifiedItem, canonicalJson, commitProcessTransaction, loopProcessStartTime, withProcessJobFence, withValidatedMutation, readCompleteLoopItem, readLoopRevision, mutateLoopItem, type JsonValue } from "./index.ts";
+import { certifyAppliedRevision, createVerifiedItem, canonicalJson, commitProcessTransaction, loopProcessStartTime, processBirth, sameProcess, withProcessJobFence, withValidatedMutation, readCompleteLoopItem, readLoopRevision, mutateLoopItem, type JsonValue } from "./index.ts";
 import { expectedFail } from "./refuse.ts";
 import { validateLmProcessCheckpoint, type LmProcessPayload } from "./process-lm.ts";
 import { validatePrefixCompletion, type PrefixPayload } from "./prefix.ts";
@@ -583,7 +583,7 @@ export function verifiedProcessPolicy<P extends TrainerPolicy>(job: ProcessJob<T
   return staged.policy;
 }
 /** Kill only an exact, locally verified child birth identity; PID reuse never grants stop authority. */
-export async function stopTrainer(pid: number, start: string): Promise<void> {
+export async function stopTrainer(pid: number, start: string, birth: unknown = null): Promise<void> {
   if (!Number.isSafeInteger(pid) || pid < 1 || pid > 2_147_483_647 || typeof start !== "string" || start.length === 0 || start.length > 512) expectedFail("Use the retained positive PID and exact native birth identity for recovery.", "process_job_drift");
   const stopped = await retryOwnedStop(() => {
     const current = loopProcessStartTime(pid);
@@ -592,10 +592,10 @@ export async function stopTrainer(pid: number, start: string): Promise<void> {
       try { process.kill(pid, 0); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") return true; }
       return false;
     }
-    if (current !== start) return true;
+    if (!sameProcess({ start, birth }, { start: current, birth: processBirth(pid) })) return true;
     process.kill(pid, "SIGKILL");
     const after = loopProcessStartTime(pid);
-    return after !== null && after !== start;
+    return after !== null && !sameProcess({ start, birth }, { start: after, birth: processBirth(pid) });
   });
   if (!stopped) expectedFail("Owned trainer stop failed after six bounded attempts; inspect the retained runner identity and stop that exact process before retrying.", "process_stop_failed");
 }
@@ -643,6 +643,7 @@ export async function launchTrainer(directory: string, id: string, input: Traine
   let stopExhausted = false;
   let stopTask: Promise<void> | undefined;
   let identity: string | null = null;
+  let birth: string | null = null;
   let runnerPublished = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   const decoder = new StringDecoder("utf8");
@@ -683,7 +684,7 @@ export async function launchTrainer(directory: string, id: string, input: Traine
           return callbackOperation("failure.kill", () => attempt === 2 ? process.kill(child.pid!, "SIGKILL") : child.kill("SIGKILL"));
         });
         if (!stopped) {
-          if (identity !== null) await stopTrainer(child.pid!, identity);
+          if (identity !== null) await stopTrainer(child.pid!, identity, birth);
           else if (!await retryOwnedStop(() => callbackOperation("failure.fallback-kill", () => child.kill("SIGKILL")))) { exhausted(); return; }
         }
         if (!await waitForOwnedClose(closed)) {
@@ -751,10 +752,11 @@ export async function launchTrainer(directory: string, id: string, input: Traine
   try {
     await once(child, "spawn");
     identity = loopProcessStartTime(child.pid!);
+    birth = processBirth(child.pid!);
     if (identity === null) expectedFail("Cannot establish trainer process identity.", "process_identity_unavailable");
     timer = setInterval(timerPoll, 25);
     signal?.addEventListener("abort", abortPoll);
-    writeFileSync(statePath(directory, "runner.json"), encodeBoundedJson({ pid: child.pid, start: identity, started_at: startedAt }), { flag: "wx" });
+    writeFileSync(statePath(directory, "runner.json"), encodeBoundedJson({ pid: child.pid, start: identity, birth, started_at: startedAt }), { flag: "wx" });
     runnerPublished = true;
     child.stdin.end(request);
     poll();
@@ -845,8 +847,8 @@ async function executeReservedProcessJob(client: PmClient, coordinates: ProcessC
       try { await stopComposeTrainer(directory, id, adapter.image, "recovery", adapter.kind === "compose-lm" ? adapter : undefined); }
       catch (error) { cleanupFailed(error); }
     } else if (existsSync(statePath(directory, "runner.json"))) {
-      const runner = parseBoundedJson(readFileSync(statePath(directory, "runner.json"), "utf8")) as { pid: number; start: string };
-      await stopTrainer(runner.pid, runner.start);
+      const runner = parseBoundedJson(readFileSync(statePath(directory, "runner.json"), "utf8")) as { pid: number; start: string; birth?: unknown };
+      await stopTrainer(runner.pid, runner.start, runner.birth);
     }
     completion = validateProcessCompletion(directory, source.job.id, input, source.job.allowance, coordinates.pmRoot);
   } catch (error) {

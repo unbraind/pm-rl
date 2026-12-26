@@ -3254,6 +3254,29 @@ export function loopProcessStartTime(pid: number, platform: NodeJS.Platform = pr
   }
 }
 
+/** Identity of one process: its start time, and on Linux the boot and kernel tick that a stepped system clock does not move. */
+export interface ProcessIdentity { readonly start: string; readonly birth?: unknown }
+
+/** Read the boot identifier and kernel start tick of a process, or null where the system has none. @internal */
+export function processBirth(pid: number, io: LoopProcessIdentityIO = loopProcessIdentityIO): string | null {
+  try {
+    const stat = io.read(`/proc/${pid}/stat`);
+    const birth = `${io.read("/proc/sys/kernel/random/boot_id").trim()}:${stat.slice(stat.lastIndexOf(")") + 2).trim().split(/\s+/u)[19]}`;
+    return /^[0-9a-f-]{36}:\d+$/u.test(birth) ? birth : null;
+  } catch { return null; }
+}
+
+/**
+ * Tell whether two readings of one PID describe the same process. The start time follows the boot time, which moves when
+ * the system clock is stepped, so the boot and tick decide where both readings have them. @internal
+ */
+export function sameProcess(recorded: ProcessIdentity, current: ProcessIdentity): boolean {
+  return typeof recorded.birth === "string" && typeof current.birth === "string" ? recorded.birth === current.birth : recorded.start === current.start;
+}
+
+/** Read once, because it never changes: a failed read during a renewal cannot erase it from a lease. */
+const ownBirth = processBirth(process.pid);
+
 /** Classify a holder without permitting PID reuse, remote hosts or denied probes to imply life. */
 function leaseHolderState(record: Record<string, unknown>, io: LoopProcessIdentityIO | undefined): "alive" | "dead" | "ambiguous" | "unverifiable" {
   const sameHost = record["hostname"] === hostname();
@@ -3268,7 +3291,7 @@ function leaseHolderState(record: Record<string, unknown>, io: LoopProcessIdenti
   }
   const start = loopProcessStartTime(pid, process.platform, io);
   if (!sameHost || start === null || typeof record["process_start_time"] !== "string") return "unverifiable";
-  return record["process_start_time"] === start ? "alive" : "dead";
+  return sameProcess({ start: record["process_start_time"], birth: record["process_birth"] }, { start, birth: processBirth(pid, io) }) ? "alive" : "dead";
 }
 
 /** Publish the SDK token and verified holder identity together without exposing partial JSON. */
@@ -3277,7 +3300,7 @@ async function publishControllerIdentity(lockPath: string, processStartTime: str
   const temporary = statePath(dirname(lockPath), `${basename(lockPath)}.${randomUUID()}.tmp`);
   let created = false;
   try {
-    await writeFile(temporary, `${encodeBoundedJson({ ...acquired, ...(renew ? { created_at: new Date().toISOString() } : {}), hostname: hostname(), process_start_time: processStartTime }, MAX_JSON_BYTES - 1)}\n`, { encoding: "utf8", flag: "wx" });
+    await writeFile(temporary, `${encodeBoundedJson({ ...acquired, ...(renew ? { created_at: new Date().toISOString() } : {}), hostname: hostname(), process_start_time: processStartTime, process_birth: ownBirth }, MAX_JSON_BYTES - 1)}\n`, { encoding: "utf8", flag: "wx" });
     created = true;
     await rename(checkedStateFile(temporary), checkedStateFile(lockPath));
   } finally {

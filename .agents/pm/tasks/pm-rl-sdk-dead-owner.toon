@@ -1,0 +1,14 @@
+id: pm-rl-sdk-dead-owner
+title: Use the SDK's recovery of dead lock owners instead of expiring locks ourselves
+description: "Since pm CLI 2026.10.30 acquireLock proves a dead owner by host identity and kernel start tick and takes the lock over. The minimum host of pm-rl is 2026.11.8, so expireDeadControllerMutex, expireControllerRecord and the start time inside the owner name may no longer be needed."
+type: Task
+status: open
+priority: 2
+tags[3]: leases,sdk,simplification
+created_at: "2026-12-26T02:14:46.589Z"
+updated_at: "2026-12-26T02:14:46.589Z"
+deadline: "2027-01-15T00:00:00.000Z"
+author: claude-orchestrator
+estimated_minutes: 180
+acceptance_criteria: "Each case that the own expiry covers is tested against the SDK recovery alone (holder killed before and after identity publication, reused PID, foreign host, stepped clock). Code that the SDK replaces is removed; anything it does not cover is named in a pm-cli issue."
+body: ""
