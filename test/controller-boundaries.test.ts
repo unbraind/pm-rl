@@ -12,7 +12,7 @@ import { readHistoryEntries } from "@unbrained/pm-cli/sdk";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import { getHistoryPath, createPmCliExpectedError, EXIT_CODE, isPmCliExpectedError, normalizeItemId, normalizeRawItemId } from "@unbrained/pm-cli/sdk/runtime";
 import { acquireStateLock, canonicalIdentifier, canonicalItemIdentifier, canonicalProgrammeId, commitStateTransaction } from "../state-boundary.ts";
-import extension, { registerGenerationCore, hashJson, resolveEvaluationPlan, evaluationComparison, loopLeaseLockId, loopProcessStartTime, processStartTick, loopProcessIdentityIO, withRlController, runRlLoop, type JsonValue } from "../index.ts";
+import extension, { registerGenerationCore, hashJson, resolveEvaluationPlan, evaluationComparison, loopLeaseLockId, loopProcessStartTime, processBirth, loopProcessIdentityIO, withRlController, runRlLoop, type JsonValue } from "../index.ts";
 import { controllerCallback, controllerCallbackIO, executeProcessTrainer, processJobId, processStaging, readProcessJob, reserveProcessJob, transitionProcessJob, stopRetainedTrainer, stopTrainer, type ProcessInput, type TrainerPolicy } from "../process.ts";
 import { allowance, configuration, processWorkspace, trainingInput } from "./fixtures/process-workspace.ts";
 import { lmCollectBatch, parseLmLoopConfig } from "../lm.ts";
@@ -235,11 +235,11 @@ test("recovery stops only the exact live trainer birth identity and awaits nativ
     finally { Object.assign(loopProcessIdentityIO, { read: identityRead, exec: identityExec }); }
     assert.equal(process.kill(child.pid!, 0), true);
     // A stepped clock moves the Linux boot time by whole seconds after the birth was recorded; the child is still the same.
-    const tick = processStartTick(child.pid!); const recorded = tick === null ? identity : new Date(Date.parse(identity) - 2000).toISOString();
-    if (tick !== null) {
-      await stopTrainer(child.pid!, recorded, String(Number(tick) - 200)); assert.equal(process.kill(child.pid!, 0), true, "a process that reuses the PID is never killed");
+    const birth = processBirth(child.pid!); const recorded = birth === null ? identity : new Date(Date.parse(identity) - 2000).toISOString();
+    if (birth !== null) for (const other of [birth.replace(/\d+$/u, (tick) => String(Number(tick) - 200)), birth.replace(/^./u, (digit) => digit === "0" ? "1" : "0")]) {
+      await stopTrainer(child.pid!, identity, other); assert.equal(process.kill(child.pid!, 0), true, "a process that reuses the PID is never killed");
     }
-    await stopTrainer(child.pid!, recorded, tick); assert.equal((await closed)[1], "SIGKILL");
+    await stopTrainer(child.pid!, recorded, birth); assert.equal((await closed)[1], "SIGKILL");
   } finally { if (child.exitCode === null && child.signalCode === null) { child.kill("SIGKILL"); await closed; } }
 });
 

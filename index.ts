@@ -3254,29 +3254,24 @@ export function loopProcessStartTime(pid: number, platform: NodeJS.Platform = pr
   }
 }
 
-/** Birth of one process: its start time, and the kernel tick that a stepped system clock does not move. */
-export interface ProcessBirth { readonly start: string; readonly tick?: unknown }
+/** Identity of one process: its start time, and on Linux the boot and kernel tick that a stepped system clock does not move. */
+export interface ProcessIdentity { readonly start: string; readonly birth?: unknown }
 
-/** Read the kernel start tick of a process, or null where the system has none. @internal */
-export function processStartTick(pid: number, io: LoopProcessIdentityIO = loopProcessIdentityIO): string | null {
+/** Read the boot identifier and kernel start tick of a process, or null where the system has none. @internal */
+export function processBirth(pid: number, io: LoopProcessIdentityIO = loopProcessIdentityIO): string | null {
   try {
     const stat = io.read(`/proc/${pid}/stat`);
-    const tick = stat.slice(stat.lastIndexOf(")") + 2).trim().split(/\s+/u)[19];
-    return /^\d+$/u.test(tick) ? tick : null;
+    const birth = `${io.read("/proc/sys/kernel/random/boot_id").trim()}:${stat.slice(stat.lastIndexOf(")") + 2).trim().split(/\s+/u)[19]}`;
+    return /^[0-9a-f-]{36}:\d+$/u.test(birth) ? birth : null;
   } catch { return null; }
 }
 
-/** Largest clock step that is accepted between two readings; a restart of the machine takes longer. */
-const MAX_CLOCK_STEP_MS = 60_000;
-
 /**
- * Tell whether two readings of one PID describe the same process. The start time follows the boot time, and stepping the
- * system clock moves that. So another start time is only accepted together with the same kernel tick, which a process
- * that reuses the PID cannot have. Records without a tick need the same start time. @internal
+ * Tell whether two readings of one PID describe the same process. The start time follows the boot time, which moves when
+ * the system clock is stepped, so the boot and tick decide where both readings have them. @internal
  */
-export function sameProcessBirth(recorded: ProcessBirth, current: ProcessBirth): boolean {
-  if (typeof recorded.tick !== "string" || typeof current.tick !== "string") return recorded.start === current.start;
-  return recorded.tick === current.tick && (recorded.start === current.start || Math.abs(Date.parse(recorded.start) - Date.parse(current.start)) <= MAX_CLOCK_STEP_MS);
+export function sameProcess(recorded: ProcessIdentity, current: ProcessIdentity): boolean {
+  return typeof recorded.birth === "string" && typeof current.birth === "string" ? recorded.birth === current.birth : recorded.start === current.start;
 }
 
 /** Classify a holder without permitting PID reuse, remote hosts or denied probes to imply life. */
@@ -3293,17 +3288,17 @@ function leaseHolderState(record: Record<string, unknown>, io: LoopProcessIdenti
   }
   const start = loopProcessStartTime(pid, process.platform, io);
   if (!sameHost || start === null || typeof record["process_start_time"] !== "string") return "unverifiable";
-  // The SDK writes the kernel tick into every lock it creates on Linux.
-  return sameProcessBirth({ start: record["process_start_time"], tick: record["process_start_identity"] }, { start, tick: processStartTick(pid, io) }) ? "alive" : "dead";
+  return sameProcess({ start: record["process_start_time"], birth: record["process_birth"] }, { start, birth: processBirth(pid, io) }) ? "alive" : "dead";
 }
 
 /** Publish the SDK token and verified holder identity together without exposing partial JSON. */
 async function publishControllerIdentity(lockPath: string, processStartTime: string, renew = false): Promise<void> {
   const acquired = parseBoundedJson(await readFile(checkedStateFile(lockPath), "utf8")) as Record<string, unknown>;
   const temporary = statePath(dirname(lockPath), `${basename(lockPath)}.${randomUUID()}.tmp`);
+  const birth = processBirth(process.pid);
   let created = false;
   try {
-    await writeFile(temporary, `${encodeBoundedJson({ ...acquired, ...(renew ? { created_at: new Date().toISOString() } : {}), hostname: hostname(), process_start_time: processStartTime }, MAX_JSON_BYTES - 1)}\n`, { encoding: "utf8", flag: "wx" });
+    await writeFile(temporary, `${encodeBoundedJson({ ...acquired, ...(renew ? { created_at: new Date().toISOString() } : {}), hostname: hostname(), process_start_time: processStartTime, ...(birth === null ? {} : { process_birth: birth }) }, MAX_JSON_BYTES - 1)}\n`, { encoding: "utf8", flag: "wx" });
     created = true;
     await rename(checkedStateFile(temporary), checkedStateFile(lockPath));
   } finally {
