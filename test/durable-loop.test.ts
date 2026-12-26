@@ -303,7 +303,8 @@ test("reused PID with mismatched birth time recovers while the unrelated real pr
   try {
     const path = join(pmRoot, "locks", `${loopLeaseLockId("race")}.lock`);
     const record = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-    writeFileSync(path, JSON.stringify({ ...record, process_start_time: "1970-01-01T00:00:00.000Z" }));
+    // The former holder had this PID in another boot. Systems without a birth identity have only the start time.
+    writeFileSync(path, JSON.stringify({ ...record, process_start_time: "1970-01-01T00:00:00.000Z", ...(record.process_birth === undefined ? {} : { process_birth: "00000000-0000-4000-8000-000000000000:1" }) }));
     assert.equal((await resumeRlLoop(client, { pmRoot, author: "rl-test" }, { id: "race", approval })).promoted, 3);
     assert.equal(process.kill(winner.child.pid!, 0), true);
   } finally { winner.child.kill("SIGKILL"); await winner.result; }
