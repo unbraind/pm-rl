@@ -3274,6 +3274,9 @@ export function sameProcess(recorded: ProcessIdentity, current: ProcessIdentity)
   return typeof recorded.birth === "string" && typeof current.birth === "string" ? recorded.birth === current.birth : recorded.start === current.start;
 }
 
+/** Read once, because it never changes: a failed read during a renewal cannot erase it from a lease. */
+const ownBirth = processBirth(process.pid);
+
 /** Classify a holder without permitting PID reuse, remote hosts or denied probes to imply life. */
 function leaseHolderState(record: Record<string, unknown>, io: LoopProcessIdentityIO | undefined): "alive" | "dead" | "ambiguous" | "unverifiable" {
   const sameHost = record["hostname"] === hostname();
@@ -3297,7 +3300,7 @@ async function publishControllerIdentity(lockPath: string, processStartTime: str
   const temporary = statePath(dirname(lockPath), `${basename(lockPath)}.${randomUUID()}.tmp`);
   let created = false;
   try {
-    await writeFile(temporary, `${encodeBoundedJson({ ...acquired, ...(renew ? { created_at: new Date().toISOString() } : {}), hostname: hostname(), process_start_time: processStartTime, process_birth: processBirth(process.pid) }, MAX_JSON_BYTES - 1)}\n`, { encoding: "utf8", flag: "wx" });
+    await writeFile(temporary, `${encodeBoundedJson({ ...acquired, ...(renew ? { created_at: new Date().toISOString() } : {}), hostname: hostname(), process_start_time: processStartTime, process_birth: ownBirth }, MAX_JSON_BYTES - 1)}\n`, { encoding: "utf8", flag: "wx" });
     created = true;
     await rename(checkedStateFile(temporary), checkedStateFile(lockPath));
   } finally {
