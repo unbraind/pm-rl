@@ -10,7 +10,7 @@ import { PmClient } from "@unbrained/pm-cli/sdk/core";
 import { setActiveExtensionServices, createPmCliExpectedError, type ExtensionApi } from "@unbrained/pm-cli";
 import { init, isPmCliExpectedError, acquireLock, EXIT_CODE } from "@unbrained/pm-cli/sdk/runtime";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
-import extension, { hashJson, runRlLoop, resumeRlLoop, rlLoopStatus, loopLeaseLockId, loopProcessStartTime, loopProcessIdentityIO, LOOP_LEASE_TTL_SECONDS, type JsonValue } from "../index.ts";
+import extension, { hashJson, runRlLoop, resumeRlLoop, rlLoopStatus, loopLeaseLockId, loopProcessStartTime, loopProcessIdentityIO, sameProcessStart, LOOP_LEASE_TTL_SECONDS, type JsonValue } from "../index.ts";
 import { parseStoredLoopGeneration, verifyStoredLoopGeneration, parseLoopConfig, generationTrainingConfig, runLoopGeneration } from "../loop.ts";
 import { readSeries, encodeEventSegments, type MetricEvent } from "../series.ts";
 import { configValue } from "./fixtures/systemone.ts";
@@ -428,6 +428,33 @@ test("live local PID with unavailable probing or missing recorded identity block
   const { hostname: omittedHost, ...legacy } = original; assert.equal(typeof omittedHost, "string");
   writeFileSync(path, JSON.stringify(legacy));
   assert.equal((await resumeRlLoop(client, { pmRoot, author: "rl-test" }, { id: "race", approval, forceTakeover: true })).promoted, 3);
+});
+
+test("birth times of one PID match across a clock step but not across PID reuse", () => {
+  const born = "2026-12-26T02:08:30.690Z";
+  for (const same of [born, "2026-12-26T02:08:31.690Z", "2026-12-26T02:08:29.690Z", "2026-12-26T02:08:35.690Z"]) assert.equal(sameProcessStart(born, same), true, same);
+  for (const other of ["2026-12-26T02:08:30.700Z", "2026-12-26T02:08:31.700Z", "2026-12-26T02:08:31.689Z", "2026-12-26T02:08:36.690Z", "2026-12-26T02:08:31Z", "", "foreign"]) {
+    assert.equal(sameProcessStart(born, other), false, other); assert.equal(sameProcessStart(other, born), false, other);
+  }
+  // Birth texts of ps and PowerShell carry no boot time and only match exactly.
+  assert.equal(sameProcessStart("Sat Dec 26 02:08:30 2026", "Sat Dec 26 02:08:30 2026"), true);
+  assert.equal(sameProcessStart("Sat Dec 26 02:08:30 2026", "Sat Dec 26 02:08:31 2026"), false);
+});
+
+test("a stepped system clock does not make a live controller look dead", { skip: process.platform === "linux" ? false : "only Linux derives the process start from the boot time" }, async () => {
+  const { client, pmRoot, approval } = await workspace();
+  const winner = launch(pmRoot, approval, "hold"); await winner.ready;
+  const path = join(pmRoot, "locks", `${loopLeaseLockId("race")}.lock`); const before = readFileSync(path, "utf8");
+  try {
+    for (const step of [1, -1]) {
+      const processIdentityIO = { ...loopProcessIdentityIO, read: (file: string) => {
+        const text = loopProcessIdentityIO.read(file);
+        return file === "/proc/stat" ? text.replace(/^btime (\d+)$/mu, (_, seconds: string) => `btime ${Number(seconds) + step}`) : text;
+      } };
+      await assert.rejects(resumeRlLoop(client, { pmRoot, author: "rl-test" }, { id: "race", approval, processIdentityIO }), (error: unknown) => isPmCliExpectedError(error) && error.context.code === "loop_controller_active");
+      assert.equal(readFileSync(path, "utf8"), before, "the live holder keeps its lease");
+    }
+  } finally { winner.child.kill("SIGKILL"); await winner.result; }
 });
 
 test("identity publication atomically replaces the SDK record while recovery stays serialized", async () => {

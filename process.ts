@@ -12,7 +12,7 @@ import type { CommitWorkspaceTransactionOptions, WorkspaceTransactionStep, Works
 import type { GetResult, PmClient } from "@unbrained/pm-cli/sdk/core";
 import { EXIT_CODE, createPmCliExpectedError, isPmCliExpectedError, certifyCompleteListResult, normalizeItemId } from "@unbrained/pm-cli/sdk/runtime";
 import { banditCheckpoint, MAX_BANDIT_FIT_STEPS, type BanditCheckpoint, type BanditExample, type BanditObservation } from "./bandit.ts";
-import { certifyAppliedRevision, createVerifiedItem, canonicalJson, commitProcessTransaction, loopProcessStartTime, withProcessJobFence, withValidatedMutation, readCompleteLoopItem, readLoopRevision, mutateLoopItem, type JsonValue } from "./index.ts";
+import { certifyAppliedRevision, createVerifiedItem, canonicalJson, commitProcessTransaction, loopProcessStartTime, sameProcessStart, withProcessJobFence, withValidatedMutation, readCompleteLoopItem, readLoopRevision, mutateLoopItem, type JsonValue } from "./index.ts";
 import { expectedFail } from "./refuse.ts";
 import { validateLmProcessCheckpoint, type LmProcessPayload } from "./process-lm.ts";
 import { validatePrefixCompletion, type PrefixPayload } from "./prefix.ts";
@@ -569,10 +569,10 @@ export async function stopTrainer(pid: number, start: string): Promise<void> {
       try { process.kill(pid, 0); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") return true; }
       return false;
     }
-    if (current !== start) return true;
+    if (!sameProcessStart(start, current)) return true;
     process.kill(pid, "SIGKILL");
     const after = loopProcessStartTime(pid);
-    return after !== null && after !== start;
+    return after !== null && !sameProcessStart(start, after);
   });
   if (!stopped) expectedFail("Owned trainer stop failed after six bounded attempts; inspect the retained runner identity and stop that exact process before retrying.", "process_stop_failed");
 }

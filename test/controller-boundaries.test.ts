@@ -234,7 +234,9 @@ test("recovery stops only the exact live trainer birth identity and awaits nativ
     try { await assert.rejects(stopTrainer(child.pid!, identity), (error: unknown) => isPmCliExpectedError(error) && error.context.code === "process_stop_failed"); }
     finally { Object.assign(loopProcessIdentityIO, { read: identityRead, exec: identityExec }); }
     assert.equal(process.kill(child.pid!, 0), true);
-    await stopTrainer(child.pid!, identity); assert.equal((await closed)[1], "SIGKILL");
+    // A stepped clock moves the Linux boot time by whole seconds after the birth was recorded; the child is still the same.
+    const recorded = process.platform === "linux" ? new Date(Date.parse(identity) - 2000).toISOString() : identity;
+    await stopTrainer(child.pid!, recorded); assert.equal((await closed)[1], "SIGKILL");
   } finally { if (child.exitCode === null && child.signalCode === null) { child.kill("SIGKILL"); await closed; } }
 });
 

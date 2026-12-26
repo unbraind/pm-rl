@@ -1,0 +1,28 @@
+id: pm-rl-clock-step-identity
+title: A stepped system clock lets a second controller take over a live training loop
+description: "The start time of a lease holder is derived from the boot time in /proc/stat. When the system clock is stepped, that boot time moves by whole seconds, so a live holder looks like a reused PID and counts as dead."
+type: Issue
+status: closed
+priority: 1
+tags[3]: concurrency,leases,recovery
+created_at: "2026-12-26T02:13:28.267Z"
+updated_at: "2026-12-26T02:14:09.147Z"
+deadline: "2026-12-26T00:00:00.000Z"
+closed_at: "2026-12-26T02:14:06.973Z"
+completed_at: "2026-12-26T02:14:06.973Z"
+author: claude-orchestrator
+estimated_minutes: 60
+acceptance_criteria: After a clock step of up to five seconds a live controller keeps its lease and a running trainer can still be stopped; a reused PID is still recognised; the stored lease format is unchanged.
+repro_steps: Hold a loop lease in one process and resume the loop in another whose /proc/stat reports a boot time one second later. Before the fix the resume takes over without --force.
+resolution: "Birth times of one PID that lie up to five whole seconds apart count as the same process, for leases and for stopping a trainer."
+expected_result: A live holder keeps its lease after a clock step.
+actual_result: The new test takes over the live loop without the fix and is refused with loop_controller_active with it; the trainer test never ends without the fix and passes with it.
+files[4]{path,scope}:
+  index.ts,project
+  process.ts,project
+  test/controller-boundaries.test.ts,project
+  test/durable-loop.test.ts,project
+tests[1]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-name-pattern='stepped system clock|birth times of one PID' test/durable-loop.test.ts,project,300,claude-orchestrator,"2026-12-26T02:13:33.043Z",local_mutation,fix/process-identity-clock-step
+close_reason: Fixed a second controller taking over a live training loop after the system clock was stepped
+body: ""

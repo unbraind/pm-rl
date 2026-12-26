@@ -3254,6 +3254,21 @@ export function loopProcessStartTime(pid: number, platform: NodeJS.Platform = pr
   }
 }
 
+/** Largest system clock step that two readings of one process may lie apart. */
+const MAX_CLOCK_STEP_MS = 5000;
+
+/**
+ * Compare two birth times of the same PID. Linux derives them from the boot time in whole seconds, and stepping the
+ * system clock moves that boot time. So readings a few whole seconds apart are one process: another process with a
+ * reused PID would also need the same hundredth of a second. @internal
+ */
+export function sameProcessStart(recorded: string, current: string): boolean {
+  if (recorded === current) return true;
+  const shift = Math.abs(Date.parse(recorded) - Date.parse(current));
+  return [recorded, current].every((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value))
+    && shift % 1000 === 0 && shift <= MAX_CLOCK_STEP_MS;
+}
+
 /** Classify a holder without permitting PID reuse, remote hosts or denied probes to imply life. */
 function leaseHolderState(record: Record<string, unknown>, io: LoopProcessIdentityIO | undefined): "alive" | "dead" | "ambiguous" | "unverifiable" {
   const sameHost = record["hostname"] === hostname();
@@ -3268,7 +3283,7 @@ function leaseHolderState(record: Record<string, unknown>, io: LoopProcessIdenti
   }
   const start = loopProcessStartTime(pid, process.platform, io);
   if (!sameHost || start === null || typeof record["process_start_time"] !== "string") return "unverifiable";
-  return record["process_start_time"] === start ? "alive" : "dead";
+  return sameProcessStart(record["process_start_time"], start) ? "alive" : "dead";
 }
 
 /** Publish the SDK token and verified holder identity together without exposing partial JSON. */
