@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { after, before, test } from "node:test";
+import { after, before, test, type TestContext } from "node:test";
 import { PmClient } from "@unbrained/pm-cli/sdk/core";
 import { EXIT_CODE, isPmCliExpectedError } from "@unbrained/pm-cli/sdk/runtime";
 import { certifyAppliedRevision, commitProcessTransaction, createVerifiedItem, hashJson, mutateLoopItem, readCompleteLoopItem, readLoopRevision, withWriteHistoryFence, withRlController, type JsonValue } from "../index.ts";
@@ -38,6 +38,15 @@ function conflict(error: unknown): boolean {
   if (isPmCliExpectedError(error)) return error.exitCode === EXIT_CODE.CONFLICT;
   if (error instanceof AggregateError) return error.errors.some(conflict);
   return false;
+}
+/** Observe the native lock attempts of this process: two refusals of the workspace lock prove that an operation waits for it. */
+function workspaceWait(t: TestContext): { reached: Promise<void>; restore: () => void } {
+  const open = promises.open; let refused = 0; let waiting!: () => void; const reached = new Promise<void>((resolve) => { waiting = resolve; });
+  const observed = t.mock.method(promises, "open", async (...args: Parameters<typeof open>) => {
+    try { return await open(...args); }
+    catch (error) { if (args[1] === "wx" && basename(String(args[0])) === "sdk-workspace-transaction.lock" && ++refused === 2) waiting(); throw error; }
+  });
+  return { reached, restore: () => { observed.mock.restore(); } };
 }
 /** Independent peer client uses only ordinary SDK mutations against the same non-git tracker. */
 function peerFor(w: Awaited<ReturnType<typeof processWorkspace>>): PmClient {
@@ -149,21 +158,38 @@ test("a reservation that waits for the workspace lock holds no item lock", { tim
     const w = await processWorkspace({ ...allowance, training_steps: 100 });
     await w.client.update(w.approval, { body: '```json\n' + JSON.stringify({ ...metaSpec, permitted_promotions: 10_000, resource_budget: { ...allowance, training_steps: 100 }, meta_budget: { training_samples: 100_000_000, proposal_calls: 10_000, recipe_promotions: 10_000 } }) + '\n```' });
     const release = await acquireStateLock(w.pmRoot, lock, 600, "peer");
-    // Observe the native lock attempts of this process: two refusals prove that the reservation is waiting.
-    const open = promises.open; let refused = 0; let waiting!: () => void; const blocked = new Promise<void>((resolve) => { waiting = resolve; });
-    const observed = t.mock.method(promises, "open", async (...args: Parameters<typeof open>) => {
-      try { return await open(...args); }
-      catch (error) { if (args[1] === "wx" && basename(String(args[0])) === `${lock}.lock` && ++refused === 2) waiting(); throw error; }
-    });
+    const blocked = workspaceWait(t);
     const input = trainingInput();
     const reservation = domain === "process"
       ? reserveProcessJob(w.client, w.coordinates, processJobId(input), input, w.approval, allowance)
       : reserveMeta(w.client, w.coordinates, { id: "lock-order", config: { ...metaConfig, meta_generations: 1, candidates: 1 }, dataset: "unused", approval: w.approval, proposer: "seeded" }, "binding");
     try {
-      await Promise.race([blocked, reservation]);
+      await Promise.race([blocked.reached, reservation]);
       assert.deepEqual(readdirSync(join(w.pmRoot, "locks")).filter((name) => name.endsWith(".lock")), [`${lock}.lock`], domain);
-    } finally { observed.mock.restore(); await release(); await reservation; }
+    } finally { blocked.restore(); await release(); await reservation; }
   }
+});
+
+test("an approval that changes during the wait for the workspace lock is applied, and a refused reservation can be repeated", { timeout: testTime(120_000) }, async (t) => {
+  const priorWait = process.env.PM_LOCK_WAIT_MS; process.env.PM_LOCK_WAIT_MS = "60000";
+  t.after(() => { if (priorWait === undefined) delete process.env.PM_LOCK_WAIT_MS; else process.env.PM_LOCK_WAIT_MS = priorWait; });
+  const w = await processWorkspace({ ...allowance, training_steps: 100 }); const peer = peerFor(w); const input = trainingInput(); const id = processJobId(input);
+  const approve = (steps: number, samples: number) => peer.update(w.approval, { body: '```json\n' + JSON.stringify({ ...metaSpec, permitted_promotions: 10_000, resource_budget: { ...allowance, training_steps: steps }, meta_budget: { training_samples: samples, proposal_calls: 10_000, recipe_promotions: 10_000 } }) + '\n```' });
+  const reserve = () => reserveProcessJob(w.client, w.coordinates, id, input, w.approval, allowance);
+  const search = () => reserveMeta(w.client, w.coordinates, { id: "changed-approval", config: { ...metaConfig, meta_generations: 1, candidates: 1 }, dataset: "unused", approval: w.approval, proposer: "seeded" }, "binding");
+  /** Pass the check before the transaction, then change the approval while the call waits for a peer's workspace lock. */
+  const whileWaiting = async (operation: () => Promise<unknown>, steps: number, samples: number, code: string) => {
+    const release = await acquireStateLock(w.pmRoot, "sdk-workspace-transaction", 600, "peer"); const blocked = workspaceWait(t); const pending = operation();
+    try { await Promise.race([blocked.reached, pending]); await approve(steps, samples); }
+    finally { blocked.restore(); await release(); }
+    await assert.rejects(pending, (error: unknown) => isPmCliExpectedError(error) && error.context.code === code, code);
+  };
+  await approve(100, 100_000_000);
+  await whileWaiting(reserve, 0, 100_000_000, "process_budget_exhausted"); assert.equal(await readProcessJob(w.client, id), null, "the refused reservation wrote no job");
+  await approve(100, 100_000_000); assert.equal((await reserve()).state, "planned", "the refusal leaves nothing that blocks a repeat");
+  await whileWaiting(reserve, 50, 100_000_000, "process_budget_drift");
+  await whileWaiting(search, 50, 0, "meta_budget_exhausted");
+  await approve(50, 100_000_000); await search(); await search();
 });
 
 test("loop receipt publication rejects a native ABA after completing its own write", async () => {
