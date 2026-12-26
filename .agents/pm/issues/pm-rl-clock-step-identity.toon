@@ -6,19 +6,20 @@ status: closed
 priority: 1
 tags[3]: concurrency,leases,recovery
 created_at: "2026-12-26T02:13:28.267Z"
-updated_at: "2026-12-26T02:58:39.235Z"
+updated_at: "2026-12-26T02:59:15.568Z"
 deadline: "2026-12-26T00:00:00.000Z"
 closed_at: "2026-12-26T02:14:06.973Z"
 completed_at: "2026-12-26T02:14:06.973Z"
 author: claude-orchestrator
 estimated_minutes: 60
-acceptance_criteria: After a clock step of up to five seconds a live controller keeps its lease and a running trainer can still be stopped; a reused PID is still recognised; the stored lease format is unchanged.
+acceptance_criteria: "After the system clock is stepped a live controller keeps its lease and a running trainer can still be stopped; a reused PID is recognised, also after a restart of the machine; records of older versions are still read."
 repro_steps: Hold a loop lease in one process and resume the loop in another whose /proc/stat reports a boot time one second later. Before the fix the resume takes over without --force.
-resolution: "Another start time of the same PID is accepted only together with the same kernel start tick, for leases and for stopping a trainer. Records without a tick need the same start time."
+resolution: "A process is identified by the boot identifier and its kernel start tick, for leases and for stopping a trainer. Records of older versions without them need the same start time."
 expected_result: A live holder keeps its lease after a clock step.
 actual_result: The new test takes over the live loop without the fix and is refused with loop_controller_active with it; the trainer test never ends without the fix and passes with it.
-comments[1]{created_at,author,text}:
+comments[2]{created_at,author,text}:
   "2026-12-26T02:49:19.378Z",claude-orchestrator,"Review finding on #291: comparing start times alone could take a process that reuses the PID, with the same hundredth of a second, for the old one, and stopTrainer would kill it. The SDK writes the kernel start tick into each lock, and trainer records now carry it too, so the comparison is exact. A test with a reused PID one and five seconds later covers it."
+  "2026-12-26T02:59:15.496Z",claude-orchestrator,"Second review round on #291: start ticks begin again after a restart of the machine, so a time window could still accept another process. The identity now includes the boot identifier of the kernel and needs no window. In the moment between taking a lock and publishing the identity, only the start time is known, as before."
 files[4]{path,scope}:
   index.ts,project
   process.ts,project
