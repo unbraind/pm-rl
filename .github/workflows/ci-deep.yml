@@ -20,7 +20,8 @@ jobs:
   deep:
     name: deep (${{ matrix.node-version }}, ${{ matrix.package-manager }})
     runs-on: ${{ vars.PM_LOCAL_DEEP != 'off' && fromJSON('["self-hosted","pm-local"]') || 'ubuntu-latest' }}
-    timeout-minutes: 120
+    # The Node 22 jobs took 101 to 120 minutes on GitHub machines in December 2026, the Node 26 jobs 44 to 81.
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:

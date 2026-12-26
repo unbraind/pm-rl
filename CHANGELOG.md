@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Other
+
+- Give the full test run three hours ([pm-rl-deep-time-limit](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/chores/pm-rl-deep-time-limit.toon))
+
 ## 2026.12.26 - 2026-12-26
 
 ### Fixed
