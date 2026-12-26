@@ -1,16 +1,18 @@
 import { testTime } from "./support/depth.ts";
 /** Real ordinary SDK writers interleave every transaction boundary without workspace-lock assumptions. */
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
+import promises from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 import { PmClient } from "@unbrained/pm-cli/sdk/core";
 import { EXIT_CODE, isPmCliExpectedError } from "@unbrained/pm-cli/sdk/runtime";
 import { certifyAppliedRevision, commitProcessTransaction, createVerifiedItem, hashJson, mutateLoopItem, readCompleteLoopItem, readLoopRevision, withWriteHistoryFence, withRlController, type JsonValue } from "../index.ts";
 import { reserveMeta, type MetaRequest } from "../meta.ts";
+import { acquireStateLock } from "../state-boundary.ts";
 import { RESOURCE_KEYS, processDigest, processJobId, readProcessJob, reserveProcessJob, transitionProcessJob, type ProcessJob, type ProcessCoordinates } from "../process.ts";
 import { allowance, processWorkspace, trainingInput } from "./fixtures/process-workspace.ts";
 import { metaConfig, metaSpec } from "./fixtures/meta-workspace.ts";
@@ -136,6 +138,31 @@ test("reservation publication rejects ABA after its own create at every remainin
       : reserveMeta(w.client, coordinates, { id: name, config: { ...metaConfig, meta_generations: 1, candidates: 1 }, dataset: "unused", approval: w.approval, proposer: "seeded" }, "binding");
     await assert.rejects(operation, conflict, `${domain}:${hook}`);
     assert.ok(injected); assert.deepEqual([readFileSync(path, "utf8"), readFileSync(history, "utf8")], expected);
+  }
+});
+
+test("a reservation that waits for the workspace lock holds no item lock", { timeout: testTime(120_000) }, async (t) => {
+  // A peer transaction takes the workspace lock first and item locks inside it. A reservation in the opposite order deadlocks with it.
+  const lock = "sdk-workspace-transaction"; const priorWait = process.env.PM_LOCK_WAIT_MS; process.env.PM_LOCK_WAIT_MS = "60000";
+  t.after(() => { if (priorWait === undefined) delete process.env.PM_LOCK_WAIT_MS; else process.env.PM_LOCK_WAIT_MS = priorWait; });
+  for (const domain of ["process", "meta"] as const) {
+    const w = await processWorkspace({ ...allowance, training_steps: 100 });
+    await w.client.update(w.approval, { body: '```json\n' + JSON.stringify({ ...metaSpec, permitted_promotions: 10_000, resource_budget: { ...allowance, training_steps: 100 }, meta_budget: { training_samples: 100_000_000, proposal_calls: 10_000, recipe_promotions: 10_000 } }) + '\n```' });
+    const release = await acquireStateLock(w.pmRoot, lock, 600, "peer");
+    // Observe the native lock attempts of this process: two refusals prove that the reservation is waiting.
+    const open = promises.open; let refused = 0; let waiting!: () => void; const blocked = new Promise<void>((resolve) => { waiting = resolve; });
+    const observed = t.mock.method(promises, "open", async (...args: Parameters<typeof open>) => {
+      try { return await open(...args); }
+      catch (error) { if (args[1] === "wx" && basename(String(args[0])) === `${lock}.lock` && ++refused === 2) waiting(); throw error; }
+    });
+    const input = trainingInput();
+    const reservation = domain === "process"
+      ? reserveProcessJob(w.client, w.coordinates, processJobId(input), input, w.approval, allowance)
+      : reserveMeta(w.client, w.coordinates, { id: "lock-order", config: { ...metaConfig, meta_generations: 1, candidates: 1 }, dataset: "unused", approval: w.approval, proposer: "seeded" }, "binding");
+    try {
+      await Promise.race([blocked, reservation]);
+      assert.deepEqual(readdirSync(join(w.pmRoot, "locks")).filter((name) => name.endsWith(".lock")), [`${lock}.lock`], domain);
+    } finally { observed.mock.restore(); await release(); await reservation; }
   }
 });
 

@@ -543,6 +543,16 @@ test("checkpoint benchmark measures both capacities and verified load paths on a
   });
 });
 
+/** Who holds the tracker's locks right now: every lock file with the start of its content. */
+function heldLocks(pmRoot: string): Record<string, string> {
+  const directory = join(pmRoot, "locks"); let names: string[];
+  try { names = readdirSync(directory); } catch (error) { return { locks: String(error) }; } // Evidence never replaces the failure it explains.
+  return Object.fromEntries(names.map((name) => {
+    try { return [name, readFileSync(join(directory, name), "utf8").slice(0, 600)]; }
+    catch (error) { return [name, String(error)]; } // Released between the listing and the read.
+  }));
+}
+
 /** Exercise the same two real promoters with an optional healthy owner delaying workspace admission. */
 async function concurrentCheckpointPromotions(signal: AbortSignal, holdMs = 0): Promise<void> {
   const w = await checkpointWorkspace();
@@ -563,6 +573,14 @@ async function concurrentCheckpointPromotions(signal: AbortSignal, holdMs = 0): 
     }
     throw new Error(`Promoter exited before receipt: ${errors.join("\n")}`);
   });
+  /** Processes, lock owners and job states at this moment. */
+  const snapshot = async () => {
+    const locks = heldLocks(w.pmRoot);
+    const processes = children.map(({ pid, exitCode, signalCode }) => ({ pid, exitCode, signalCode }));
+    return { processes, locks, jobs: await listProcessJobs(w.client).then((all) => all.map(({ id, state, outcome }) => ({ id, state, outcome })), String) };
+  };
+  let waiting: Awaited<ReturnType<typeof snapshot>> | undefined;
+  let halfway: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.all(messages((value) => value.ready === true));
     if (holdMs > 0) {
@@ -579,6 +597,8 @@ async function concurrentCheckpointPromotions(signal: AbortSignal, holdMs = 0): 
     }
     const results = Promise.all(messages((value) => value.trial !== undefined));
     for (const child of children) child.send({ go: true });
+    // Promoters give up after two minutes and release their locks, so a stall is only visible while they still wait.
+    halfway = setTimeout(() => { void snapshot().then((state) => { waiting = state; }); }, holdMs + 60_000);
     const [completed] = await Promise.all([results, held, collectCheckpointArtifacts(w.pmRoot)]);
     if (holdMs > 0) assert.ok(completed.some((value) => {
       const contention = value.contention as CheckpointContention;
@@ -597,7 +617,11 @@ async function concurrentCheckpointPromotions(signal: AbortSignal, holdMs = 0): 
     const roots = readCheckpointLedger(w.pmRoot);
     for (const job of jobs) assert.ok(roots.some((entry) => entry.key === `job:${job.id}:promoted`));
     assert.equal((await collectCheckpointArtifacts(w.pmRoot)).retained, 1);
+  } catch (cause) {
+    // Both promoters once ran into their own two-minute limit and left no trace of the reason.
+    throw new Error(`Concurrent promotion failed: ${JSON.stringify({ test: process.pid, waiting, end: await snapshot() })}`, { cause });
   } finally {
+    clearTimeout(halfway);
     try { await release?.(); }
     finally {
       for (const child of children) if (child.exitCode === null) child.kill("SIGKILL");

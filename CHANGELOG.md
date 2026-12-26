@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Two processes that reserve and advance training jobs can deadlock ([pm-rl-checkpoint-hang](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-checkpoint-hang.toon))
 - Trainers garble names whose characters are split between two input chunks ([pm-rl-83bq](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-83bq.toon))
 - Changelog automation test starts no telemetry ([pm-rl-changelog-fixture-telemetry](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-changelog-fixture-telemetry.toon))
 
