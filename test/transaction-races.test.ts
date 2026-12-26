@@ -1,16 +1,18 @@
 import { testTime } from "./support/depth.ts";
 /** Real ordinary SDK writers interleave every transaction boundary without workspace-lock assumptions. */
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from "node:fs";
+import promises from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { after, before, test } from "node:test";
+import { after, before, test, type TestContext } from "node:test";
 import { PmClient } from "@unbrained/pm-cli/sdk/core";
 import { EXIT_CODE, isPmCliExpectedError } from "@unbrained/pm-cli/sdk/runtime";
 import { certifyAppliedRevision, commitProcessTransaction, createVerifiedItem, hashJson, mutateLoopItem, readCompleteLoopItem, readLoopRevision, withWriteHistoryFence, withRlController, type JsonValue } from "../index.ts";
 import { reserveMeta, type MetaRequest } from "../meta.ts";
+import { acquireStateLock } from "../state-boundary.ts";
 import { RESOURCE_KEYS, processDigest, processJobId, readProcessJob, reserveProcessJob, transitionProcessJob, type ProcessJob, type ProcessCoordinates } from "../process.ts";
 import { allowance, processWorkspace, trainingInput } from "./fixtures/process-workspace.ts";
 import { metaConfig, metaSpec } from "./fixtures/meta-workspace.ts";
@@ -36,6 +38,15 @@ function conflict(error: unknown): boolean {
   if (isPmCliExpectedError(error)) return error.exitCode === EXIT_CODE.CONFLICT;
   if (error instanceof AggregateError) return error.errors.some(conflict);
   return false;
+}
+/** Observe the native lock attempts of this process: two refusals of the workspace lock prove that an operation waits for it. */
+function workspaceWait(t: TestContext): { reached: Promise<void>; restore: () => void } {
+  const open = promises.open; let refused = 0; let waiting!: () => void; const reached = new Promise<void>((resolve) => { waiting = resolve; });
+  const observed = t.mock.method(promises, "open", async (...args: Parameters<typeof open>) => {
+    try { return await open(...args); }
+    catch (error) { if (args[1] === "wx" && basename(String(args[0])) === "sdk-workspace-transaction.lock" && ++refused === 2) waiting(); throw error; }
+  });
+  return { reached, restore: () => { observed.mock.restore(); } };
 }
 /** Independent peer client uses only ordinary SDK mutations against the same non-git tracker. */
 function peerFor(w: Awaited<ReturnType<typeof processWorkspace>>): PmClient {
@@ -137,6 +148,88 @@ test("reservation publication rejects ABA after its own create at every remainin
     await assert.rejects(operation, conflict, `${domain}:${hook}`);
     assert.ok(injected); assert.deepEqual([readFileSync(path, "utf8"), readFileSync(history, "utf8")], expected);
   }
+});
+
+test("a reservation that waits for the workspace lock holds no item lock", { timeout: testTime(120_000) }, async (t) => {
+  // A peer transaction takes the workspace lock first and item locks inside it. A reservation in the opposite order deadlocks with it.
+  const lock = "sdk-workspace-transaction"; const priorWait = process.env.PM_LOCK_WAIT_MS; process.env.PM_LOCK_WAIT_MS = "60000";
+  t.after(() => { if (priorWait === undefined) delete process.env.PM_LOCK_WAIT_MS; else process.env.PM_LOCK_WAIT_MS = priorWait; });
+  for (const domain of ["process", "meta"] as const) {
+    const w = await processWorkspace({ ...allowance, training_steps: 100 });
+    await w.client.update(w.approval, { body: '```json\n' + JSON.stringify({ ...metaSpec, permitted_promotions: 10_000, resource_budget: { ...allowance, training_steps: 100 }, meta_budget: { training_samples: 100_000_000, proposal_calls: 10_000, recipe_promotions: 10_000 } }) + '\n```' });
+    const release = await acquireStateLock(w.pmRoot, lock, 600, "peer");
+    const blocked = workspaceWait(t);
+    const input = trainingInput();
+    const reservation = domain === "process"
+      ? reserveProcessJob(w.client, w.coordinates, processJobId(input), input, w.approval, allowance)
+      : reserveMeta(w.client, w.coordinates, { id: "lock-order", config: { ...metaConfig, meta_generations: 1, candidates: 1 }, dataset: "unused", approval: w.approval, proposer: "seeded" }, "binding");
+    try {
+      await Promise.race([blocked.reached, reservation]);
+      assert.deepEqual(readdirSync(join(w.pmRoot, "locks")).filter((name) => name.endsWith(".lock")), [`${lock}.lock`], domain);
+    } finally { blocked.restore(); await release(); await reservation; }
+  }
+});
+
+test("an approval that changes during the wait for the workspace lock is applied, and a refused reservation can be repeated", { timeout: testTime(120_000) }, async (t) => {
+  const priorWait = process.env.PM_LOCK_WAIT_MS; process.env.PM_LOCK_WAIT_MS = "60000";
+  t.after(() => { if (priorWait === undefined) delete process.env.PM_LOCK_WAIT_MS; else process.env.PM_LOCK_WAIT_MS = priorWait; });
+  const w = await processWorkspace({ ...allowance, training_steps: 100 }); const peer = peerFor(w); const input = trainingInput(); const id = processJobId(input);
+  const approve = (steps: number, samples: number) => peer.update(w.approval, { body: '```json\n' + JSON.stringify({ ...metaSpec, permitted_promotions: 10_000, resource_budget: { ...allowance, training_steps: steps }, meta_budget: { training_samples: samples, proposal_calls: 10_000, recipe_promotions: 10_000 } }) + '\n```' });
+  const reserve = () => reserveProcessJob(w.client, w.coordinates, id, input, w.approval, allowance);
+  const search = () => reserveMeta(w.client, w.coordinates, { id: "changed-approval", config: { ...metaConfig, meta_generations: 1, candidates: 1 }, dataset: "unused", approval: w.approval, proposer: "seeded" }, "binding");
+  /** Pass the check before the transaction, then change the approval while the call waits for a peer's workspace lock. */
+  const whileWaiting = async (operation: () => Promise<unknown>, steps: number, samples: number, code: string) => {
+    const release = await acquireStateLock(w.pmRoot, "sdk-workspace-transaction", 600, "peer"); const blocked = workspaceWait(t); const pending = operation();
+    try { await Promise.race([blocked.reached, pending]); await approve(steps, samples); }
+    finally { blocked.restore(); await release(); }
+    await assert.rejects(pending, (error: unknown) => isPmCliExpectedError(error) && error.context.code === code, code);
+  };
+  await approve(100, 100_000_000);
+  await whileWaiting(reserve, 0, 100_000_000, "process_budget_exhausted"); assert.equal(await readProcessJob(w.client, id), null, "the refused reservation wrote no job");
+  await approve(100, 100_000_000); assert.equal((await reserve()).state, "planned", "the refusal leaves nothing that blocks a repeat");
+  await whileWaiting(reserve, 50, 100_000_000, "process_budget_drift");
+  await approve(100, 100_000_000);
+  await whileWaiting(search, 50, 0, "meta_budget_exhausted");
+  await approve(50, 100_000_000); await search(); await search();
+});
+
+test("a repeated reservation reports a peer that advances the job as superseded", { timeout: testTime(120_000) }, async (t) => {
+  const priorWait = process.env.PM_LOCK_WAIT_MS; process.env.PM_LOCK_WAIT_MS = "60000";
+  t.after(() => { if (priorWait === undefined) delete process.env.PM_LOCK_WAIT_MS; else process.env.PM_LOCK_WAIT_MS = priorWait; });
+  const w = await processWorkspace(); const peer = peerFor(w); const input = trainingInput(); const id = processJobId(input);
+  const reserve = () => reserveProcessJob(w.client, w.coordinates, id, input, w.approval, allowance);
+  const job = await reserve(); const run = w.client.run.bind(w.client); let armed = false; let reads = 0;
+  // Within the transaction the job is read at one revision and that revision is certified: the peer writes in between.
+  Object.assign(w.client, { run: (async (...args) => {
+    if (armed && args[0] === "history" && (args[1] as { id?: string } | undefined)?.id?.endsWith(job.id) === true && ++reads === 2) {
+      armed = false; await peer.update(job.id, { body: "Peer progress" }); await peer.update(job.id, { body: JSON.stringify(job) });
+    }
+    return run(...args);
+  }) as PmClient["run"] });
+  const release = await acquireStateLock(w.pmRoot, "sdk-workspace-transaction", 600, "peer"); const blocked = workspaceWait(t); const pending = reserve();
+  try { await Promise.race([blocked.reached, pending]); armed = true; }
+  finally { blocked.restore(); await release(); }
+  await assert.rejects(pending, (error: unknown) => isPmCliExpectedError(error) && error.context.code === "superseded");
+  assert.equal(reads, 2, "the peer wrote during the check inside the transaction");
+});
+
+test("a new reservation whose approval keeps changing reports the conflict and creates no job", { timeout: testTime(120_000) }, async (t) => {
+  const priorWait = process.env.PM_LOCK_WAIT_MS; process.env.PM_LOCK_WAIT_MS = "60000";
+  t.after(() => { if (priorWait === undefined) delete process.env.PM_LOCK_WAIT_MS; else process.env.PM_LOCK_WAIT_MS = priorWait; });
+  const w = await processWorkspace(); const peer = peerFor(w); const input = trainingInput(); const id = processJobId(input);
+  const approval = String((await readCompleteLoopItem(peer, w.approval)).item.body); const get = w.client.get.bind(w.client); let armed = false; let writes = 0;
+  // After every unlocked read of the approval the peer rewrites it with other spacing, so each locked comparison fails.
+  Object.assign(w.client, { get: (async (...args) => {
+    const result = await get(...args);
+    if (armed && args[0] === w.approval && !existsSync(join(w.pmRoot, "locks", `${w.approval}.lock`))) { writes += 1; await peer.update(w.approval, { body: `${approval}${"\n".repeat(writes)}` }); }
+    return result;
+  }) as PmClient["get"] });
+  const release = await acquireStateLock(w.pmRoot, "sdk-workspace-transaction", 600, "peer"); const blocked = workspaceWait(t);
+  const pending = reserveProcessJob(w.client, w.coordinates, id, input, w.approval, allowance);
+  try { await Promise.race([blocked.reached, pending]); armed = true; }
+  finally { blocked.restore(); await release(); }
+  await assert.rejects(pending, (error: unknown) => isPmCliExpectedError(error) && error.context.code === "loop_write_conflict");
+  assert.ok(writes >= 3, "every attempt met a changed approval"); assert.equal(await readProcessJob(peer, id), null);
 });
 
 test("loop receipt publication rejects a native ABA after completing its own write", async () => {

@@ -234,18 +234,21 @@ export async function reserveSearchCapacity(client: PmClient, coordinates: Proce
       if (!Number.isSafeInteger(totalPromotions) || totalPromotions > approval.promotions) expectedFail("meta_promotion_budget_exhausted. Obtain promotion capacity before starting this bounded search.", "meta_promotion_budget_exhausted");
   }
   if (preflight) { await validateCapacity(); return; }
-  await withValidatedMutation(client, key, validateCapacity, () => commitProcessTransaction({ ...coordinates, transactionId: `${key}-reserve`, steps: [{ id: "reserve", inspect,
+  await validateCapacity();
+  await commitProcessTransaction({ ...coordinates, transactionId: `${key}-reserve`, steps: [{ id: "reserve", inspect,
+    // Locked inside the transaction, like a process reservation: the workspace lock always comes before item locks.
     async apply() {
-      await validateCapacity();
-      const approval = await metaApproval(client, request.approval);
-      if ((await inspect()).state === "applied") return;
-      try {
-        await createVerifiedItem(client, { id: key, type: "Decision", tags: "rl-meta-reservation", title: "Reserved bounded recipe search", body: encodeBoundedJson({ format: "pm-rl/meta-reservation/1", id: key, binding, approval: approval.id, charge, promotion_headroom: promotionHeadroom }, MAX_TRACKER_RECORD_BYTES) });
-      } catch (error) { if ((await inspect()).state !== "applied") throw error; }
+      await withValidatedMutation(client, key, validateCapacity, async () => {
+        const approval = await metaApproval(client, request.approval);
+        if ((await inspect()).state === "applied") return;
+        try {
+          await createVerifiedItem(client, { id: key, type: "Decision", tags: "rl-meta-reservation", title: "Reserved bounded recipe search", body: encodeBoundedJson({ format: "pm-rl/meta-reservation/1", id: key, binding, approval: approval.id, charge, promotion_headroom: promotionHeadroom }, MAX_TRACKER_RECORD_BYTES) });
+        } catch (error) { if ((await inspect()).state !== "applied") throw error; }
+      });
     },
     // Conservative reservations survive transaction recovery and are never refunded by search itself.
     async compensate() {},
-  }] }));
+  }] });
 }
 
 /** Numerical task helpers are shared with the sealed evaluator, without granting search a data reader. */
