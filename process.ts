@@ -363,10 +363,16 @@ export async function reserveProcessJob(client: PmClient, coordinates: ProcessCo
   }
   let writing = false;
   let refusal: { readonly error: unknown } | undefined;
-  /** Keep a refusal from before the write, so that callers get it as it is and not as an interrupted publication. */
+  /**
+   * Keep a refusal from before the write, so that callers get it as it is and not as an interrupted publication.
+   * A write conflict is no refusal: a peer advanced the job, and callers must read its current state.
+   */
   const beforeWrite = async <T>(operation: () => Promise<T>): Promise<T> => {
     try { return await operation(); }
-    catch (error) { if (!writing) refusal = { error }; throw error; }
+    catch (error) {
+      if (!writing && !(isPmCliExpectedError(error) && error.context.code === "loop_write_conflict")) refusal ??= { error };
+      throw error;
+    }
   };
   const step: Omit<WorkspaceTransactionStep, "compensate"> = {
     id: "reserve",

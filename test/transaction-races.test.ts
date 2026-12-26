@@ -188,8 +188,29 @@ test("an approval that changes during the wait for the workspace lock is applied
   await whileWaiting(reserve, 0, 100_000_000, "process_budget_exhausted"); assert.equal(await readProcessJob(w.client, id), null, "the refused reservation wrote no job");
   await approve(100, 100_000_000); assert.equal((await reserve()).state, "planned", "the refusal leaves nothing that blocks a repeat");
   await whileWaiting(reserve, 50, 100_000_000, "process_budget_drift");
+  await approve(100, 100_000_000);
   await whileWaiting(search, 50, 0, "meta_budget_exhausted");
   await approve(50, 100_000_000); await search(); await search();
+});
+
+test("a repeated reservation reports a peer that advances the job as superseded", { timeout: testTime(120_000) }, async (t) => {
+  const priorWait = process.env.PM_LOCK_WAIT_MS; process.env.PM_LOCK_WAIT_MS = "60000";
+  t.after(() => { if (priorWait === undefined) delete process.env.PM_LOCK_WAIT_MS; else process.env.PM_LOCK_WAIT_MS = priorWait; });
+  const w = await processWorkspace(); const peer = peerFor(w); const input = trainingInput(); const id = processJobId(input);
+  const reserve = () => reserveProcessJob(w.client, w.coordinates, id, input, w.approval, allowance);
+  const job = await reserve(); const run = w.client.run.bind(w.client); let armed = false; let reads = 0;
+  // Within the transaction the job is read at one revision and that revision is certified: the peer writes in between.
+  Object.assign(w.client, { run: (async (...args) => {
+    if (armed && args[0] === "history" && (args[1] as { id?: string } | undefined)?.id?.endsWith(job.id) === true && ++reads === 2) {
+      armed = false; await peer.update(job.id, { body: "Peer progress" }); await peer.update(job.id, { body: JSON.stringify(job) });
+    }
+    return run(...args);
+  }) as PmClient["run"] });
+  const release = await acquireStateLock(w.pmRoot, "sdk-workspace-transaction", 600, "peer"); const blocked = workspaceWait(t); const pending = reserve();
+  try { await Promise.race([blocked.reached, pending]); armed = true; }
+  finally { blocked.restore(); await release(); }
+  await assert.rejects(pending, (error: unknown) => isPmCliExpectedError(error) && error.context.code === "superseded");
+  assert.equal(reads, 2, "the peer wrote during the check inside the transaction");
 });
 
 test("loop receipt publication rejects a native ABA after completing its own write", async () => {
