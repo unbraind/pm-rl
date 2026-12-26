@@ -10,7 +10,7 @@ import { PmClient } from "@unbrained/pm-cli/sdk/core";
 import { setActiveExtensionServices, createPmCliExpectedError, type ExtensionApi } from "@unbrained/pm-cli";
 import { init, isPmCliExpectedError, acquireLock, EXIT_CODE } from "@unbrained/pm-cli/sdk/runtime";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
-import extension, { hashJson, runRlLoop, resumeRlLoop, rlLoopStatus, loopLeaseLockId, loopProcessStartTime, loopProcessIdentityIO, sameProcessStart, LOOP_LEASE_TTL_SECONDS, type JsonValue } from "../index.ts";
+import extension, { hashJson, runRlLoop, resumeRlLoop, rlLoopStatus, loopLeaseLockId, loopProcessStartTime, loopProcessIdentityIO, processStartTick, sameProcessBirth, LOOP_LEASE_TTL_SECONDS, type JsonValue } from "../index.ts";
 import { parseStoredLoopGeneration, verifyStoredLoopGeneration, parseLoopConfig, generationTrainingConfig, runLoopGeneration } from "../loop.ts";
 import { readSeries, encodeEventSegments, type MetricEvent } from "../series.ts";
 import { configValue } from "./fixtures/systemone.ts";
@@ -430,15 +430,21 @@ test("live local PID with unavailable probing or missing recorded identity block
   assert.equal((await resumeRlLoop(client, { pmRoot, author: "rl-test" }, { id: "race", approval, forceTakeover: true })).promoted, 3);
 });
 
-test("birth times of one PID match across a clock step but not across PID reuse", () => {
-  const born = "2026-12-26T02:08:30.690Z";
-  for (const same of [born, "2026-12-26T02:08:31.690Z", "2026-12-26T02:08:29.690Z", "2026-12-26T02:08:35.690Z"]) assert.equal(sameProcessStart(born, same), true, same);
-  for (const other of ["2026-12-26T02:08:30.700Z", "2026-12-26T02:08:31.700Z", "2026-12-26T02:08:31.689Z", "2026-12-26T02:08:36.690Z", "2026-12-26T02:08:31Z", "", "foreign"]) {
-    assert.equal(sameProcessStart(born, other), false, other); assert.equal(sameProcessStart(other, born), false, other);
+test("a process is recognised across a clock step by its kernel tick, and a reused PID is not", () => {
+  const born = { start: "2026-12-26T02:08:30.690Z", tick: "1001229919" };
+  for (const start of [born.start, "2026-12-26T02:08:31.690Z", "2026-12-26T02:07:30.690Z"]) assert.equal(sameProcessBirth(born, { start, tick: born.tick }), true, start);
+  // A process that reuses the PID after one or five whole seconds has the same fraction but another tick.
+  for (const [start, tick] of [["2026-12-26T02:08:31.690Z", "1001230019"], ["2026-12-26T02:08:35.690Z", "1001230419"], [born.start, "1001230019"]]) assert.equal(sameProcessBirth(born, { start, tick }), false, start);
+  assert.equal(sameProcessBirth(born, { start: "2026-12-26T02:09:31.690Z", tick: born.tick }), false, "more than a minute apart means another boot");
+  assert.equal(sameProcessBirth(born, { start: "foreign", tick: born.tick }), false);
+  // Without a tick on either side only the same start time counts.
+  for (const [recorded, current] of [[{ start: born.start }, born], [born, { start: born.start, tick: null }], [{ start: born.start, tick: 7 }, born]] as const) {
+    assert.equal(sameProcessBirth(recorded, current), true);
+    assert.equal(sameProcessBirth(recorded, { ...current, start: "2026-12-26T02:08:31.690Z" }), false);
   }
-  // Birth texts of ps and PowerShell carry no boot time and only match exactly.
-  assert.equal(sameProcessStart("Sat Dec 26 02:08:30 2026", "Sat Dec 26 02:08:30 2026"), true);
-  assert.equal(sameProcessStart("Sat Dec 26 02:08:30 2026", "Sat Dec 26 02:08:31 2026"), false);
+  const stat = `42 (name with ) parentheses) S ${Array(18).fill("0").join(" ")} 1234`; const exec = () => "";
+  assert.equal(processStartTick(42, { read: () => stat, exec }), "1234");
+  for (const read of [() => "invalid", () => `42 (x) S ${Array(18).fill("0").join(" ")} -1`, () => { throw new Error("denied"); }]) assert.equal(processStartTick(42, { read, exec }), null);
 });
 
 test("a stepped system clock does not make a live controller look dead", { skip: process.platform === "linux" ? false : "only Linux derives the process start from the boot time" }, async () => {
@@ -446,7 +452,7 @@ test("a stepped system clock does not make a live controller look dead", { skip:
   const winner = launch(pmRoot, approval, "hold"); await winner.ready;
   const path = join(pmRoot, "locks", `${loopLeaseLockId("race")}.lock`); const before = readFileSync(path, "utf8");
   try {
-    for (const step of [1, -1]) {
+    for (const step of [1, -1, 30]) {
       const processIdentityIO = { ...loopProcessIdentityIO, read: (file: string) => {
         const text = loopProcessIdentityIO.read(file);
         return file === "/proc/stat" ? text.replace(/^btime (\d+)$/mu, (_, seconds: string) => `btime ${Number(seconds) + step}`) : text;

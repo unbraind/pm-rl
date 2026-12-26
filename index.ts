@@ -3254,19 +3254,29 @@ export function loopProcessStartTime(pid: number, platform: NodeJS.Platform = pr
   }
 }
 
-/** Largest system clock step that two readings of one process may lie apart. */
-const MAX_CLOCK_STEP_MS = 5000;
+/** Birth of one process: its start time, and the kernel tick that a stepped system clock does not move. */
+export interface ProcessBirth { readonly start: string; readonly tick?: unknown }
+
+/** Read the kernel start tick of a process, or null where the system has none. @internal */
+export function processStartTick(pid: number, io: LoopProcessIdentityIO = loopProcessIdentityIO): string | null {
+  try {
+    const stat = io.read(`/proc/${pid}/stat`);
+    const tick = stat.slice(stat.lastIndexOf(")") + 2).trim().split(/\s+/u)[19];
+    return /^\d+$/u.test(tick) ? tick : null;
+  } catch { return null; }
+}
+
+/** Largest clock step that is accepted between two readings; a restart of the machine takes longer. */
+const MAX_CLOCK_STEP_MS = 60_000;
 
 /**
- * Compare two birth times of the same PID. Linux derives them from the boot time in whole seconds, and stepping the
- * system clock moves that boot time. So readings a few whole seconds apart are one process: another process with a
- * reused PID would also need the same hundredth of a second. @internal
+ * Tell whether two readings of one PID describe the same process. The start time follows the boot time, and stepping the
+ * system clock moves that. So another start time is only accepted together with the same kernel tick, which a process
+ * that reuses the PID cannot have. Records without a tick need the same start time. @internal
  */
-export function sameProcessStart(recorded: string, current: string): boolean {
-  if (recorded === current) return true;
-  const shift = Math.abs(Date.parse(recorded) - Date.parse(current));
-  return [recorded, current].every((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value))
-    && shift % 1000 === 0 && shift <= MAX_CLOCK_STEP_MS;
+export function sameProcessBirth(recorded: ProcessBirth, current: ProcessBirth): boolean {
+  if (typeof recorded.tick !== "string" || typeof current.tick !== "string") return recorded.start === current.start;
+  return recorded.tick === current.tick && (recorded.start === current.start || Math.abs(Date.parse(recorded.start) - Date.parse(current.start)) <= MAX_CLOCK_STEP_MS);
 }
 
 /** Classify a holder without permitting PID reuse, remote hosts or denied probes to imply life. */
@@ -3283,7 +3293,8 @@ function leaseHolderState(record: Record<string, unknown>, io: LoopProcessIdenti
   }
   const start = loopProcessStartTime(pid, process.platform, io);
   if (!sameHost || start === null || typeof record["process_start_time"] !== "string") return "unverifiable";
-  return sameProcessStart(record["process_start_time"], start) ? "alive" : "dead";
+  // The SDK writes the kernel tick into every lock it creates on Linux.
+  return sameProcessBirth({ start: record["process_start_time"], tick: record["process_start_identity"] }, { start, tick: processStartTick(pid, io) }) ? "alive" : "dead";
 }
 
 /** Publish the SDK token and verified holder identity together without exposing partial JSON. */
