@@ -733,7 +733,7 @@ export async function launchTrainer(directory: string, id: string, input: Traine
     if (identity === null) expectedFail("Cannot establish trainer process identity.", "process_identity_unavailable");
     timer = setInterval(timerPoll, 25);
     signal?.addEventListener("abort", abortPoll);
-    writeFileSync(statePath(directory, "runner.json"), encodeBoundedJson({ pid: child.pid, start: identity, ...(birth === null ? {} : { birth }), started_at: startedAt }), { flag: "wx" });
+    writeFileSync(statePath(directory, "runner.json"), encodeBoundedJson({ pid: child.pid, start: identity, birth, started_at: startedAt }), { flag: "wx" });
     runnerPublished = true;
     child.stdin.end(request);
     poll();

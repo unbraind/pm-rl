@@ -3295,10 +3295,9 @@ function leaseHolderState(record: Record<string, unknown>, io: LoopProcessIdenti
 async function publishControllerIdentity(lockPath: string, processStartTime: string, renew = false): Promise<void> {
   const acquired = parseBoundedJson(await readFile(checkedStateFile(lockPath), "utf8")) as Record<string, unknown>;
   const temporary = statePath(dirname(lockPath), `${basename(lockPath)}.${randomUUID()}.tmp`);
-  const birth = processBirth(process.pid);
   let created = false;
   try {
-    await writeFile(temporary, `${encodeBoundedJson({ ...acquired, ...(renew ? { created_at: new Date().toISOString() } : {}), hostname: hostname(), process_start_time: processStartTime, ...(birth === null ? {} : { process_birth: birth }) }, MAX_JSON_BYTES - 1)}\n`, { encoding: "utf8", flag: "wx" });
+    await writeFile(temporary, `${encodeBoundedJson({ ...acquired, ...(renew ? { created_at: new Date().toISOString() } : {}), hostname: hostname(), process_start_time: processStartTime, process_birth: processBirth(process.pid) }, MAX_JSON_BYTES - 1)}\n`, { encoding: "utf8", flag: "wx" });
     created = true;
     await rename(checkedStateFile(temporary), checkedStateFile(lockPath));
   } finally {
