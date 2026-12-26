@@ -543,6 +543,16 @@ test("checkpoint benchmark measures both capacities and verified load paths on a
   });
 });
 
+/** Who holds the tracker's locks right now: every lock file with the start of its content. */
+function heldLocks(pmRoot: string): Record<string, string> {
+  const directory = join(pmRoot, "locks");
+  if (!existsSync(directory)) return {};
+  return Object.fromEntries(readdirSync(directory).map((name) => {
+    try { return [name, readFileSync(join(directory, name), "utf8").slice(0, 600)]; }
+    catch (error) { return [name, String(error)]; } // Released between the listing and the read.
+  }));
+}
+
 /** Exercise the same two real promoters with an optional healthy owner delaying workspace admission. */
 async function concurrentCheckpointPromotions(signal: AbortSignal, holdMs = 0): Promise<void> {
   const w = await checkpointWorkspace();
@@ -597,6 +607,12 @@ async function concurrentCheckpointPromotions(signal: AbortSignal, holdMs = 0): 
     const roots = readCheckpointLedger(w.pmRoot);
     for (const job of jobs) assert.ok(roots.some((entry) => entry.key === `job:${job.id}:promoted`));
     assert.equal((await collectCheckpointArtifacts(w.pmRoot)).retained, 1);
+  } catch (cause) {
+    // Both promoters once ran into their own two-minute limit and left no trace of the reason, so a failure names the locks and the state of each job.
+    const locks = heldLocks(w.pmRoot);
+    const jobs = await listProcessJobs(w.client).then((all) => all.map(({ id, state, outcome }) => ({ id, state, outcome })), String);
+    const processes = children.map(({ pid, exitCode, signalCode }) => ({ pid, exitCode, signalCode }));
+    throw new Error(`Concurrent promotion failed: ${JSON.stringify({ test: process.pid, processes, locks, jobs })}`, { cause });
   } finally {
     try { await release?.(); }
     finally {
