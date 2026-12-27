@@ -6,11 +6,11 @@ status: closed
 priority: 2
 tags[2]: "gh:unbraind/pm-rl#168","github_author:unbraind"
 created_at: "2026-11-12T05:40:51Z"
-updated_at: "2026-12-22T07:34:52.397Z"
+updated_at: "2026-12-27T07:16:39.949Z"
 closed_at: "2026-11-29T19:08:35Z"
 completed_at: "2026-11-29T19:08:35Z"
 author: pm-github
-release: v2026.11.30
+release: v2026.12.22
 comments[8]{created_at,author,text}:
   "2026-11-29T15:50:53.152Z",codex-agent,"Reproduced on 7a12925: a real non-Git tracker approved and registered a 194-byte Plan whose first look was 201 bytes. The write-mode helper returned a 202-byte Plan ID. The same nested replay record hashed differently using POSIX and Win32 relative paths. Validate the final reserved IDs on new declarations, including project prefix and future results, while preserving stored reads and retries. Encode replay hierarchy with forward slashes."
   "2026-11-29T15:57:10.830Z",codex-agent,"Five single-change behavioral reverts in a disposable source copy each failed the intended assertion, and the restored function passed the same test (5 failures, 5 passing restorations). Removing final Plan validation accepted a 201-byte UTF-8 ID. Removing schedule validation accepted the oversized tenth look. Omitting prefix-expanded validation allowed creation. Validating an existing reviewed design as a new write broke its verified retry. Reverting separator normalization changed the Win32 nested, UTF-8, length-framed SHA-256. Focused suite: 8 passed, zero failures or skips."
@@ -38,7 +38,7 @@ github_closed_at: "2026-11-29T19:08:35Z"
 github_created_at: "2026-11-12T05:40:51Z"
 github_link_only: false
 github_number: 168
-github_release: v2026.11.30
+github_release: v2026.12.22
 github_state: closed
 github_state_reason: completed
 github_updated_at: "2026-11-29T19:08:35Z"
