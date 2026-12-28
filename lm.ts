@@ -235,7 +235,10 @@ export interface LmLayerGradients {
   readonly b2: Float64Array;
 }
 
-/** Gradients of the adapter tensors. */
+/**
+ * The accumulated gradients of the model's low-rank adapter, the one every block shares. Each array has the shape of
+ * the tensor it corrects; the gradients exist only for a run that trained an adapter.
+ */
 export interface LmAdapterGradients {
   /** Gradient of the query low-rank input projection. */
   readonly aq: Float64Array;
