@@ -81,7 +81,10 @@ export interface ArmProgress {
   readonly final_value: number | null;
 }
 
-/** A complete sweep-status view. */
+/**
+ * What the status of one sweep reports: every arm's progress in planned order, and the arm the rule selects from the
+ * measured values, with the reason when it selects none.
+ */
 export interface SweepStatusView {
   /** The Sweep item id. */
   readonly sweep: string;
