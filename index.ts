@@ -227,7 +227,7 @@ import {
   type ExtensionApi,
 } from "@unbrained/pm-cli/sdk/authoring";
 import { applyTerminalOrderingPolicy, mutateItem, readSettings, runWithActiveExtensions, type CommitWorkspaceTransactionOptions, type ItemDocument, resolveRuntimeStatusRegistry, type LogNote } from "@unbrained/pm-cli/sdk";
-import { PmClient, type GetResult, type ItemMetadata } from "@unbrained/pm-cli/sdk/core";
+import { PmClient, resolveAuthorIdentity, type GetResult, type ItemMetadata } from "@unbrained/pm-cli/sdk/core";
 import { certifyCompleteListResult, createPmCliExpectedError, EXIT_CODE, isPmCliExpectedError, isTerminalStatus, type PmCliExpectedError } from "@unbrained/pm-cli/sdk/runtime";
 
 import { parseJsonRecord, rethrowOperationalRead, rethrowProvenanceRead } from "./refuse.ts";
@@ -627,24 +627,13 @@ function requiredArgument(context: CommandHandlerContext, label: string, kind: "
  */
 function clientFor(context: CommandHandlerContext): PmClient {
   if (context.sdk !== undefined) return context.sdk.client;
-  return PmClient.forActiveExtensionHost({ pmRoot: context.pm_root, author: authorFor(context) });
+  return PmClient.forActiveExtensionHost({ pmRoot: context.pm_root, author: context.global?.author?.trim() || undefined });
 }
 
-/**
- * Resolve the attributable actor for a command invocation.
- *
- * The host supplies `--author` on `context.global`, not `context.options`. It
- * attributes both the client's item mutations and the durable transaction
- * journal, so both read back to the same actor rather than one of them
- * recording an anonymous default.
- *
- * @param context - The invoking command's handler context.
- * @returns The trimmed caller author, or `pm-rl` when none was supplied.
- */
-function authorFor(context: CommandHandlerContext): string {
-  return typeof context.global.author === "string" && context.global.author.trim().length > 0
-    ? context.global.author.trim()
-    : "pm-rl";
+/** Resolve the durable transaction author with the host's option, environment and project precedence. */
+async function invocationAuthor(context: CommandHandlerContext): Promise<string> {
+  const settings = await readSettings(context.pm_root);
+  return resolveAuthorIdentity(context.global?.author, settings.author_default).author;
 }
 
 /** Classify a missing item through the injected SDK or its structural public contract. */
@@ -1870,7 +1859,7 @@ async function showLeaderboard(context: CommandHandlerContext): Promise<RlComman
     rows,
     complete_list: inventory.complete_list,
   };
-  if (context.global.json === true) {
+  if (context.global?.json === true) {
     return { action: "rl-leaderboard", id: benchmark.id, details: { format: "json", ...details } };
   }
   return { action: "rl-leaderboard", id: benchmark.id, details: { format: "table", output: renderLeaderboard(benchmark.id, benchmark.spec, rows), ...details } };
@@ -2209,7 +2198,7 @@ async function simRealGap(context: CommandHandlerContext): Promise<RlCommandResu
     unpaired_episodes: report.unpaired_episodes,
     unpaired_outcomes: report.unpaired_outcomes,
   };
-  if (context.global.json === true) {
+  if (context.global?.json === true) {
     return { action: "rl-simreal-gap", details: { format: "json", ...details } };
   }
   return { action: "rl-simreal-gap", details: { format: "table", output: renderSimRealGap(report), ...details } };
@@ -2772,7 +2761,14 @@ export async function readApprovalSpec(client: PmClient, approvalId: string): Pr
   }
   const approvalFenced = jsonSpecFences(String(approval.item.body)).next().value;
   if (approvalFenced === undefined) {
-    fail(`Approval item ${approvalId} has no JSON specification fence.`, "approval_missing_spec", EXIT_CODE.CONFLICT);
+    throw createPmCliExpectedError(`Approval item ${approvalId} has no JSON specification fence.`, {
+      exitCode: EXIT_CODE.CONFLICT,
+      context: {
+        code: "approval_missing_spec",
+        item_id: approval.item.id,
+        required: "Add a fenced JSON object with permitted_promotions to the approval Decision body.",
+      },
+    });
   }
   const id = approval.item.id;
   return { ...parseApprovalSpec(approvalFenced, `Approval ${approvalId}`), id, snapshot: approval };
@@ -2813,7 +2809,7 @@ async function promoteGeneration(context: CommandHandlerContext): Promise<RlComm
   let outcome: PromotionOutcome;
   if (spec.promoted) outcome = await recoverManualPromotion(client, generation, approvalId, proxyScore, heldOutScore, evidence);
   else {
-    try { outcome = await promoteGenerationCore(client, { pmRoot: context.pm_root, author: authorFor(context) }, id, approvalId, proxyScore, heldOutScore, evidence); await recordPolicyCard(client, id); }
+    try { outcome = await promoteGenerationCore(client, { pmRoot: context.pm_root, author: await invocationAuthor(context) }, id, approvalId, proxyScore, heldOutScore, evidence); await recordPolicyCard(client, id); }
     catch (error) {
       if (!isPmCliExpectedError(error) || error.context.code !== "already_promoted") throw error;
       // A matching peer can commit after our first read and fail before publication.
@@ -5192,7 +5188,7 @@ function storedLoopConfiguration(seed: GetResult): JsonValue {
 
 /** Render compact process-loop outcomes by default; JSON retains complete receipts and resource evidence. */
 function loopCommandDetails(context: CommandHandlerContext, report: RlLoopReport | RlLoopStatusReport): Record<string, unknown> {
-  if (context.global.json === true || report.process_jobs === undefined) return { ...report };
+  if (context.global?.json === true || report.process_jobs === undefined) return { ...report };
   return { stop_reason: report.stop_reason, promoted: report.promoted, samples_consumed: report.samples_consumed,
     final_checkpoint: report.final_checkpoint, jobs: report.process_jobs.map((job) => ({ id: job.id, state: job.state, settled: job.settled })) };
 }
@@ -5206,7 +5202,7 @@ async function runLoop(context: CommandHandlerContext): Promise<RlCommandResult>
   const cancellation = installCancellationSignals();
   let report: RlLoopReport;
   try {
-    report = await runRlLoop(clientFor(context), { pmRoot: context.pm_root, author: authorFor(context) }, { id, config, approval, signal: cancellation.controller.signal });
+    report = await runRlLoop(clientFor(context), { pmRoot: context.pm_root, author: await invocationAuthor(context) }, { id, config, approval, signal: cancellation.controller.signal });
   } finally {
     removeCancellationSignals(cancellation.handlers);
   }
@@ -5275,7 +5271,7 @@ async function runMetaCommand(context: CommandHandlerContext): Promise<RlCommand
   const cancellation = installCancellationSignals();
   let report: MetaReport;
   try {
-    report = await runRlMeta(clientFor(context), { pmRoot: context.pm_root, author: authorFor(context) }, {
+    report = await runRlMeta(clientFor(context), { pmRoot: context.pm_root, author: await invocationAuthor(context) }, {
       id, config: parseMetaConfig(readJsonFile(stringOption(context, "file")!, "Meta configuration")),
       dataset: stringOption(context, "dataset")!, approval: stringOption(context, "approval")!,
       proposer: (stringOption(context, "proposer", false) ?? "seeded") as "seeded" | "decision-model", signal: cancellation.controller.signal,
@@ -5298,7 +5294,7 @@ async function runImproverCommand(context: CommandHandlerContext): Promise<RlCom
   const id = requiredArgument(context, "an improver programme id");
   const cancellation = installCancellationSignals();
   try {
-    const report = await runRecursiveImprover(clientFor(context), { pmRoot: context.pm_root, author: authorFor(context) }, {
+    const report = await runRecursiveImprover(clientFor(context), { pmRoot: context.pm_root, author: await invocationAuthor(context) }, {
       id, config: parseImproverConfig(readJsonFile(stringOption(context, "file")!, "Improver programme") as unknown as ImproverConfig),
       dataset: stringOption(context, "dataset")!, approval: stringOption(context, "approval")!, signal: cancellation.controller.signal,
       forceTakeover: context.options["forceTakeover"] === true,
@@ -5314,7 +5310,7 @@ async function resumeLoopCommand(context: CommandHandlerContext): Promise<RlComm
   const cancellation = installCancellationSignals();
   let report: RlLoopReport;
   try {
-    report = await resumeRlLoop(clientFor(context), { pmRoot: context.pm_root, author: authorFor(context) }, { id, approval, signal: cancellation.controller.signal,
+    report = await resumeRlLoop(clientFor(context), { pmRoot: context.pm_root, author: await invocationAuthor(context) }, { id, approval, signal: cancellation.controller.signal,
       forceTakeover: context.options["forceTakeover"] === true });
   } finally {
     removeCancellationSignals(cancellation.handlers);
@@ -5530,7 +5526,7 @@ async function invalidateResults(context: CommandHandlerContext): Promise<RlComm
     count: invalidated.length,
     invalidated,
   };
-  if (context.global.json === true) {
+  if (context.global?.json === true) {
     return { action: "rl-invalidate", id: rootId, details: { format: "json", ...details } };
   }
   return { action: "rl-invalidate", id: rootId, details: { format: "table", output: renderInvalidateReport(rootId, rootType, invalidated), ...details } };
@@ -5577,7 +5573,7 @@ async function compareRuns(context: CommandHandlerContext): Promise<RlCommandRes
     };
   };
   const view = buildCompareView(await readRun(baseline), await readRun(candidate));
-  if (context.global.json === true) {
+  if (context.global?.json === true) {
     return { action: "rl-compare", details: { format: "json", ...view } };
   }
   return { action: "rl-compare", details: { format: "table", output: renderCompareReport(view), ...view } };
@@ -5825,7 +5821,7 @@ async function showSweepStatus(context: CommandHandlerContext): Promise<RlComman
     });
   }
   const view = { sweep: resolvedId, ...buildSweepStatus(spec.selection_rule, arms) };
-  if (context.global.json === true) {
+  if (context.global?.json === true) {
     return { action: "rl-sweep-status", id: resolvedId, details: { format: "json", ...view } };
   }
   return { action: "rl-sweep-status", id: resolvedId, details: { format: "table", output: renderSweepStatus(view), ...view } };
@@ -5940,7 +5936,7 @@ async function showTransferGap(context: CommandHandlerContext): Promise<RlComman
     entries.push({ id: String(item.id), created_at: String(item.created_at), spec, stale_reason: staleReason });
   }
   const report = buildTransferGapReport(entries);
-  if (context.global.json === true) {
+  if (context.global?.json === true) {
     return { action: "rl-transfer-gap", id: resolvedRunId, details: { format: "json", ...report } };
   }
   return { action: "rl-transfer-gap", id: resolvedRunId, details: { format: "table", output: renderTransferGapReport(resolvedRunId, report), ...report } };
@@ -5968,7 +5964,7 @@ export const RL_COMMANDS = [
     const cancellation = installCancellationSignals();
     try {
       try {
-        const report = await runProposerEvolution(clientFor(context), { pmRoot: context.pm_root, author: authorFor(context) }, { id: requiredArgument(context, "a proposer programme id"), config: parseProposerEvolutionConfig(readJsonFile(stringOption(context, "file")!, "Proposer declaration")), dataset: stringOption(context, "dataset")!, approval: stringOption(context, "approval")!, signal: cancellation.controller.signal, forceTakeover: context.options["forceTakeover"] === true });
+        const report = await runProposerEvolution(clientFor(context), { pmRoot: context.pm_root, author: await invocationAuthor(context) }, { id: requiredArgument(context, "a proposer programme id"), config: parseProposerEvolutionConfig(readJsonFile(stringOption(context, "file")!, "Proposer declaration")), dataset: stringOption(context, "dataset")!, approval: stringOption(context, "approval")!, signal: cancellation.controller.signal, forceTakeover: context.options["forceTakeover"] === true });
         return { action: "rl-proposer-run", details: { retained: report.retained.digest, rollback: report.rollback, budget: report.budget, audit: report.audit.verdict.decision, transfer: report.transfer.digest, generations: report.generations.map((row) => ({ generation: row.generation, candidate: row.candidate.digest, retained: row.retained, promoted: row.promoted, behavior_changed: row.behavior_changed, verdict: row.comparison.verdict.decision, transfer: row.transfer.digest })) } };
       } catch (error) {
         if (error instanceof ProposerRefusal) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Dependencies
+
+- Bump jscpd ([#306](https://github.com/unbraind/pm-rl/pull/306))
+
 ## 2026.12.31 - 2026-12-31
 
 ### Dependencies
