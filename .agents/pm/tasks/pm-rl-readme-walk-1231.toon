@@ -1,0 +1,31 @@
+id: pm-rl-readme-walk-1231
+title: Make the pm-rl README runnable from a fresh project
+description: "Walk the published README, repair package defects and missing demo setup, and verify the edited guide with the packed package."
+type: Task
+pm_format_version: 2
+status: closed
+priority: 2
+tags[2]: acceptance,documentation
+created_at: "2026-12-31T16:27:06.822Z"
+updated_at: "2026-12-31T16:45:40.086Z"
+closed_at: "2026-12-31T16:45:40.056Z"
+completed_at: "2026-12-31T16:45:40.056Z"
+author: codex-agent
+resolution: The guide runs one bundled bandit loop with an approval Decision; everything that needs a model or data of your own is text. An approval without its JSON block is refused with what to add.
+expected_result: A new user runs a complete loop with the fourth block.
+actual_result: "Walk with the packed build and without an author in the shell: 0 failures, last block 4."
+comments[4]{created_at,author,text}:
+  "2026-12-31T16:27:13.535Z",codex-agent,Started the published-package walk. Use one fresh non-Git project and a bounded bandit loop; keep examples with independent prerequisites as reference commands.
+  "2026-12-31T16:31:38.944Z",codex-agent,The published walkthrough emitted 27 failures and stopped before the end at a shell placeholder. The revised four-block README completes against npm. A direct run of the published bandit also showed agent-a on item creation but pm-rl on all promotion receipts. Use host author resolution on transactions and provide a specific repair when an approval lacks its JSON fence.
+  "2026-12-31T16:36:35.418Z",codex-agent,"The linked index suite passed 28 tests in a workspace snapshot with self-initialized project context. The strict unused-name check reports the same 15 existing findings on the base and the branch. Standard typecheck, lint, docstrings and duplication checks passed."
+  "2026-12-31T16:37:57.467Z",codex-agent,"The final packed walkthrough completed all four shell blocks with zero failures, three promotions attributed to agent-a, and 768 samples. The original published walkthrough printed 27 failures and stopped at a shell syntax error. Nine README assertions passed across eight files. Reverting only author resolution reproduced pm-rl instead of the project author in both regression tests. Reverting only the approval remedy failed its diagnostic assertion. The restored tests passed 2 of 2."
+files[3]{path,scope}:
+  index.ts,project
+  README.md,project
+  test/index.test.ts,project
+tests[1]{command,scope,timeout_seconds,pm_context_mode,workspace_context_mode,provenance{author,created_at,source_kind,source_ref},updated_by,updated_at}:
+  node --test --test-concurrency=2 test/index.test.ts,project,480,none,snapshot,codex-agent,"2026-12-31T16:32:45.310Z",local_mutation,docs/readme-walk,codex-agent,"2026-12-31T16:36:30.687Z"
+docs[1]{path,scope}:
+  README.md,project
+close_reason: Every shell block of the README runs in a fresh demo project; the walk went from 27 failures to none.
+body: ""

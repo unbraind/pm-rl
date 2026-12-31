@@ -1,91 +1,64 @@
 # pm-rl
 
-**Reinforcement-learning programme management, on the pm SDK.** Production slices provide
-content-addressed environments and benchmarks, attributable run and evaluation lifecycles,
-fail-closed leaderboards, recursive-improvement lineage gates, transitive invalidation, and run
-comparison. Run metrics live in merge-safe notes and are proven to union losslessly when two real
-Git branches append independently. Sweeps expand into independent child-run arms and sim-to-real
-transfer reports the per-metric gap series across a run's checkpoints — both fully implemented,
-with no hidden or partial commands. The persisted recursive loop (`pm rl loop run`) executes a
-bounded collect → train → evaluate → promote-or-reject cycle over the built-in deterministic
-bandit or a calibration head over a frozen System One decision model, records every generation as tracker items and merge-safe history, and stops itself on its
-own hard bounds. Interrupted executions resume from persisted generations; `loop status` reconstructs their state.
+pm-rl helps reinforcement-learning teams and agents track environments, runs,
+checkpoints, evaluations and policy promotions in pm projects. It also runs
+bounded training loops and records their results in the tracker.
 
 `pm-rl` is published on npm. The [npm package page](https://www.npmjs.com/package/pm-rl)
 lists the current version and release history.
 
 ## Install and activate
 
-Use the `@unbrained/pm-cli` host SDK `>=2026.11.8` and Node.js `>=22.18.0`.
-Run activation commands from an initialized pm project (`pm init`).
-With a compatible host already installed, activate directly from the registry:
+Install the [pm host](https://www.npmjs.com/package/@unbrained/pm-cli) and make sure
+`pm` is on your PATH. See [Requirements](#requirements).
 
-```sh
-pm package install npm:pm-rl
-pm rl --help
+Open a new terminal in a folder outside any pm project and any Git repository, and use it for every block in this guide.
+
+```bash
+unset PM_PATH PM_AUTHOR GIT_CEILING_DIRECTORIES
+mkdir pm-rl-demo && cd pm-rl-demo &&
+  pm init demo --author agent-a --defaults --agent-guidance skip &&
+  pm package install npm:pm-rl --project
 ```
 
-To install both packages as local dependencies, then activate the extension,
-choose npm or Bun:
-
-```sh
-npm install "@unbrained/pm-cli@>=2026.11.8" pm-rl
-npx --no-install pm package install ./node_modules/pm-rl
-
-bun add "@unbrained/pm-cli@>=2026.11.8" pm-rl
-bunx --bun --no-install pm package install ./node_modules/pm-rl
-```
-
-To run the host without adding it as a project dependency, use npx or bunx:
-
-```sh
-npx --package "@unbrained/pm-cli@>=2026.11.8" pm package install npm:pm-rl
-bunx --bun --package "@unbrained/pm-cli@>=2026.11.8" pm package install npm:pm-rl
-```
-
-`pm-rl` exports an SDK and has no standalone executable. Run npx or bunx
-against the pm host. Installing the npm package alone does not activate it.
+To repeat the guide, delete `pm-rl-demo`, open a new terminal and start again with the setup.
+`pm-rl` exports an SDK and uses the `pm` executable. If you install pm-rl as a
+local dependency with npm or Bun, activate it with `pm package install ./node_modules/pm-rl --project`
+in your project. You can invoke a local pm host with `npx pm` or `bunx pm`.
 
 ## Quick start
 
-After activation, run commands through the pm host:
+This block prepares the demo by creating a Decision that allows three promotions.
 
 ```bash
-pm rl env register --file environments/grid-v3.json
-pm rl benchmark register --file benchmarks/safety-v1.json
-pm rl eval record --run run-ppo-7 --benchmark benchmark-safety-v1-... --checkpoint sha256:... --score 0.91 --passed true
-pm rl leaderboard benchmark-safety-v1-...
+pm create Decision "Allow three bandit promotions" --id bandit-approval --body $'```json\n{"permitted_promotions":3}\n```'
 ```
 
-To run the built-in recursive loop, use the local npm or Bun dependency
-installation above so the examples are available under `node_modules/pm-rl`.
-Create a Decision containing the promotion allowance, then run the packaged example:
+Copy the `id` from the `pm create` output to use with `--approval`. In this demo
+it is `demo-bandit-approval`.
+
+Run the bundled bandit programme, which uses synthetic data and runs locally.
 
 ```bash
-printf '%s\n' '```json' '{"permitted_promotions":3}' '```' > approval.md
-pm create Decision "Allow three bandit promotions" --id demo-approval --body-file approval.md
-pm rl loop run demo-loop --file node_modules/pm-rl/examples/loop-bandit.json --approval demo-approval --json
-pm rl loop status demo-loop --json
-pm rl loop resume demo-loop --approval demo-approval --json
+pm rl loop run bandit-loop --file .agents/pm/extensions/pm-rl/examples/loop-bandit.json --approval demo-bandit-approval
 ```
 
-A new loop records its approval Decision in the seed before it collects the
-first sample. If collection is interrupted, pass that same Decision to
-`run` or `resume`. Its short and fully qualified SDK IDs are interchangeable.
-A different Decision returns `loop_approval_mismatch` before a trainer starts.
-To use a separate budget, start a new loop ID.
+Inspect the recorded state and resume with the same Decision. Resuming a finished
+loop returns its saved result.
 
-For a local build, run `npm run build` and `npm pack` in this repository, then
-install the resulting tarball in the consumer project with
-`npm install ../artifacts/pm-rl-VERSION.tgz`, substituting its location and version.
-Initialize a fresh consumer with `pm init rl --defaults`, then activate with
-`pm package install ./node_modules/pm-rl --project`. The seed Generation retains the whole
-configuration and a terminal report in its comment history; each attempted
-generation retains its collection metrics, checkpoint weights and evaluation
-results. Budget and generation limits stop before another batch is collected.
-Promotion requires both a strictly higher exact held-out expected reward and a
-Hoeffding-bounded sampled improvement. A tie or regression preserves the last
-promoted checkpoint, even when noisy samples favor the candidate.
+```bash
+pm rl loop status bandit-loop
+pm rl loop resume bandit-loop --approval demo-bandit-approval
+```
+
+For your own loop, supply your programme JSON and an approval Decision. The seed
+Generation stores the configuration and governing Decision. Each attempted
+generation records collection metrics, checkpoint weights and evaluation results.
+The loop stops before collecting another batch when it reaches a budget or
+generation limit. The bandit promotes only when both the exact held-out reward
+and the Hoeffding-bounded sampled improvement pass. Use a new loop ID for a
+separate budget. A different approval for an existing loop returns
+`loop_approval_mismatch` before starting a trainer.
 
 The typed SDK entry point is `runRlLoop(client, { pmRoot, author }, { id, config,
 approval, signal? })`, exported from `pm-rl`. Repeating an id resumes it; use unique ids for independent runs. `resumeRlLoop(client, coordinates, { id, approval, signal? })` loads the stored programme, and `rlLoopStatus(client, id)` performs a read-only reconstruction. `onPhase(phase, generation)` observes durable phase boundaries for telemetry and interruption drills.
@@ -93,7 +66,7 @@ Its `RlLoopReport` names every attempted generation and the terminal condition.
 Repeated held-out selection is adaptive validation; use an independent final
 benchmark for unbiased performance claims.
 
-For decision-model training, select `"trainer": "systemone"` and provide a
+Decision-model training needs a running TypeSafe-compatible service and a model. Select `"trainer": "systemone"` and provide a
 `decision_model` with `base_url`, `model` and `timeout_ms`, choice `questions`,
 disjoint labelled PM items in `training`/`evaluation`, and the bounds described in
 [the adapter contract](docs/durable-systemone-validation.md). No new runtime dependency is required.
@@ -104,6 +77,18 @@ locally for two real `tev1:4b` generations. Override
 CI uses real in-process HTTP servers and never calls Ollama.
 
 ---
+
+For external training, register your environment and benchmark files first, then
+start a run with the returned environment ID. After training, use the run ID,
+benchmark ID and actual checkpoint to record and rank the evaluation.
+
+```text
+pm rl env register --file <environment.json>
+pm rl benchmark register --file <benchmark.json>
+pm rl run start <run-id> --environment <environment-id> --algorithm PPO
+pm rl eval record --run <run-id> --benchmark <benchmark-id> --checkpoint <checkpoint> --score 0.91 --passed true
+pm rl leaderboard <benchmark-id>
+```
 
 ## Why this exists
 
@@ -176,10 +161,10 @@ query the host can already answer, not a feature to build.
 | `pm rl lineage` | Print the generation chain with each hop's promotion evidence, its direction-aware proxy-to-held-out gap, and any invalidation, reported with a distinct reason per condition (edited, unreadable, no recorded identity, or absent) |
 | `pm rl invalidate` | Given one environment or benchmark version, list every `Run`, `EvalResult` and `Transfer` transitively invalidated by changing it, each with the exact dependency path (`env-v1 → run-a → eval-a1`) by which the change reaches it. The walk is directional over the `dependencies` edges pm itself stores, so changing an environment version never reports another version's runs |
 | `pm rl compare` | Diff two runs at the metric level over their common step range and report the hyperparameter, environment-version and reward-spec delta alongside, because a metric difference with no configuration difference beside it is not an explanation |
-| `pm rl run verify` | Re-derive a run's determinism receipt — seed policy, library versions, device, environment item id — against a fresh one and refuse any drift naming every differing field, without mutating anything ([`pm-rl-dpug`](.agents/pm/features/pm-rl-dpug.toon)) |
-| `pm rl sweep plan` / `status` | Expand a declared search space into one child Run per arm with the arm's hyperparameters recorded; report per-arm progress and a verdict only when the selection rule supports one ([`pm-rl-mqdb`](.agents/pm/features/pm-rl-mqdb.toon)) |
-| `pm rl transfer record` / `gap` | Record one measured per-metric sim-to-real gap for one checkpoint, linked to both environment versions; report the gap series across a run's checkpoints in order, holding transfers whose environments went stale out of the series with reasons ([`pm-rl-06n6`](.agents/pm/features/pm-rl-06n6.toon)) |
-| `pm rl episode env register` / `record` / `replay`, `pm rl outcome record`, `pm rl simreal gap` | The fleet's own mandatory gates as a content-addressed environment: episodes store a candidate-tree identity (git tree or patch hash), replay resolves that exact artifact before re-deriving the verdict, every episode links its pull request, and the sim-to-real gap is computed over the paired cohort with denominators stated and unpaired sides reported as coverage ([`pm-rl-0cqg`](.agents/pm/features/pm-rl-0cqg.toon)) |
+| `pm rl run verify` | Re-derive a run's determinism receipt — seed policy, library versions, device, environment item id — against a fresh one and refuse any drift naming every differing field, without mutating anything ([`pm-rl-dpug`](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/features/pm-rl-dpug.toon)) |
+| `pm rl sweep plan` / `status` | Expand a declared search space into one child Run per arm with the arm's hyperparameters recorded; report per-arm progress and a verdict only when the selection rule supports one ([`pm-rl-mqdb`](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/features/pm-rl-mqdb.toon)) |
+| `pm rl transfer record` / `gap` | Record one measured per-metric sim-to-real gap for one checkpoint, linked to both environment versions; report the gap series across a run's checkpoints in order, holding transfers whose environments went stale out of the series with reasons ([`pm-rl-06n6`](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/features/pm-rl-06n6.toon)) |
+| `pm rl episode env register` / `record` / `replay`, `pm rl outcome record`, `pm rl simreal gap` | The fleet's own mandatory gates as a content-addressed environment: episodes store a candidate-tree identity (git tree or patch hash), replay resolves that exact artifact before re-deriving the verdict, every episode links its pull request, and the sim-to-real gap is computed over the paired cohort with denominators stated and unpaired sides reported as coverage ([`pm-rl-0cqg`](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/features/pm-rl-0cqg.toon)) |
 | `pm rl loop run` | Execute or resume a bounded `bandit`, `systemone` or `lm` programme, preserving per-generation artifacts, logical sample accounting and transactional promotions. |
 | `pm rl loop status <id>` | Reconstruct phases, consumed samples, checkpoints and terminal reason without writes. |
 | `pm rl loop resume <id>` | Load the seed's persisted programme; requires the governing `--approval` Decision. `--force-takeover` audits explicit recovery of an ambiguous or stale controller lease. |
@@ -419,10 +404,10 @@ model dimensions and fail-closed resource/licence limits:
 
 This fragment highlights the model contract; use the full example for the
 required datasets, optimizer settings, seed and loop bounds. Create an approval
-Decision whose JSON body declares `{"permitted_promotions":4}`, then run:
+Decision whose JSON body declares `{"permitted_promotions":4}`, then substitute the approval ID and example path in this command.
 
-```sh
-pm rl loop run lm-demo --file node_modules/pm-rl/examples/loop-lm.json --approval lm-approval --json
+```text
+pm rl loop run lm-demo --file <path-to-loop-lm.json> --approval <approval-id> --json
 ```
 
 The example has 2,912 total parameters (352 trainable), persists canonical
@@ -462,15 +447,15 @@ runs, and the exact environment and reward-spec versions those runs used.
 
 | what quietly breaks | why the score still rises | what pm-rl does about it |
 | --- | --- | --- |
-| The generating policy is not recorded | Trajectories are indistinguishable, so a regression cannot be attributed to the generation that caused it | A **Generation** names its base checkpoint, its collecting policy and its collection runs, and its parent edge points at the generation that produced its training data ([`pm-rl-81oc`](.agents/pm/features/pm-rl-81oc.toon)) |
-| The held-out set becomes training data | The evaluation number improves while capability does not | Promotion is **refused**, not warned about, when the evaluation set is reachable from the candidate's training data, and the refusal names the connecting path ([`pm-rl-gyrj`](.agents/pm/decisions/pm-rl-gyrj.toon)) |
-| The proxy and the real objective drift apart | The loop keeps improving *the number being optimized* | Both scores are attributed to the same standard — objective id, version and evaluation context — each objective declares a direction, and the **direction-aware** gap plus its trend along one selected ancestry is the reward-hacking signal ([`pm-rl-zav1`](.agents/pm/features/pm-rl-zav1.toon)) |
-| The loop has no stopping point | Nothing distinguishes generation four from generation forty | Advancing past an **approved promotion budget** is refused, and the refusal names the approval item to extend — a tracked decision, never an environment variable ([`pm-rl-qix7`](.agents/pm/features/pm-rl-qix7.toon)) |
+| The generating policy is not recorded | Trajectories are indistinguishable, so a regression cannot be attributed to the generation that caused it | A **Generation** names its base checkpoint, its collecting policy and its collection runs, and its parent edge points at the generation that produced its training data ([`pm-rl-81oc`](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/features/pm-rl-81oc.toon)) |
+| The held-out set becomes training data | The evaluation number improves while capability does not | Promotion is **refused**, not warned about, when the evaluation set is reachable from the candidate's training data, and the refusal names the connecting path ([`pm-rl-gyrj`](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/decisions/pm-rl-gyrj.toon)) |
+| The proxy and the real objective drift apart | The loop keeps improving *the number being optimized* | Both scores are attributed to the same standard — objective id, version and evaluation context — each objective declares a direction, and the **direction-aware** gap plus its trend along one selected ancestry is the reward-hacking signal ([`pm-rl-zav1`](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/features/pm-rl-zav1.toon)) |
+| The loop has no stopping point | Nothing distinguishes generation four from generation forty | Advancing past an **approved promotion budget** is refused, and the refusal names the approval item to extend — a tracked decision, never an environment variable ([`pm-rl-qix7`](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/features/pm-rl-qix7.toon)) |
 
 Two consequences fall out of modelling it this way rather than bolting on a dashboard. An
 environment or reward-spec edit invalidates every downstream generation *transitively*, by reverse
 traversal of the environment and reward-spec edges the graph contract requires. And
-[`pm rl lineage`](.agents/pm/features/pm-rl-32a9.toon) renders one ancestry from the seed to
+[`pm rl lineage`](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/features/pm-rl-32a9.toon) renders one ancestry from the seed to
 a named head with each hop's promotion evidence **and** its invalidation state — the column that
 actually decides what to train next. A generation can have more than one promoted successor, so
 gap trends are computed within a single ancestry and never across branches. Both selections are
@@ -478,7 +463,7 @@ supported: `pm rl lineage <id>` renders the one ancestry ending at that head, an
 with no id enumerates every head and renders each ancestry separately.
 
 The first environment this targets is deliberately unglamorous: [the fleet's own mandatory
-gates](.agents/pm/features/pm-rl-0cqg.toon). An agent proposes a diff to a pm package, and the
+gates](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/features/pm-rl-0cqg.toon). An agent proposes a diff to a pm package, and the
 package's exact coverage thresholds, docstring coverage, acceptance scripts and review rounds
 decide whether it passed. Those gates make an unusually good reward because they were built to be
 uncheatable for an entirely different reason. Because the action is a diff rather than the base
@@ -490,8 +475,8 @@ than folded into a rate.
 
 `pm rl loop run` trains the bounded contextual-bandit policy, persists real checkpoint
 updates and uses each promoted successor for the next collection batch. Its resource
-bounds and provenance refusals apply to every generation. Durable continuation and calibration-head updates are implemented. The local process bandit adapter and atomic resource reservations are implemented. GPU scheduling remains under [`pm-rl-apvf`](.agents/pm/epics/pm-rl-apvf.toon), extending the programme specified
-under [`pm-rl-yi7j`](.agents/pm/epics/pm-rl-yi7j.toon).
+bounds and provenance refusals apply to every generation. Durable continuation and calibration-head updates are implemented. The local process bandit adapter and atomic resource reservations are implemented. GPU scheduling remains under [`pm-rl-apvf`](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/epics/pm-rl-apvf.toon), extending the programme specified
+under [`pm-rl-yi7j`](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/epics/pm-rl-yi7j.toon).
 
 ## Durable external process training
 
@@ -512,10 +497,12 @@ aggregate `resource_budget` with those five resource dimensions. The controller
 reserves atomically before launch, validates a staged checkpoint and completion
 receipt, and settles resources once. Exit code zero alone cannot promote.
 
-```sh
-pm rl loop run process-demo --file node_modules/pm-rl/examples/loop-process.json --approval process-approval --json
+Use the shipped `examples/loop-process.json` and the ID of your budget Decision.
+
+```text
+pm rl loop run process-demo --file <path-to-loop-process.json> --approval <approval-id> --json
 pm rl loop status process-demo --json
-pm rl loop resume process-demo --approval process-approval
+pm rl loop resume process-demo --approval <approval-id>
 ```
 
 Default output is compact; `--json` includes complete jobs, receipts and charges.
@@ -552,14 +539,14 @@ tracker. Process execution requires the operating system's process identity tool
 The intake acceptance runner also reads creation histories, trains and replays
 without Git; see its reproduction command in the intake report.
 `pm rl corpus build` reads an explicitly selected tracker without Git and seals
-a small title-length/closed-status task for the same durable controller:
+a small title-length/closed-status task for the same durable controller. Supply a
+source tracker with item histories, the shipped `examples/loop-corpus.json` and an
+independent approval Decision.
 
-```sh
-pm rl corpus build --from-tracker source/.agents/pm \
-  --file node_modules/pm-rl/examples/loop-corpus.json --output sealed.json
-# Create an independent Decision allowing two promotions and the resource budget below.
-pm rl loop run tracker-live --file sealed.json --approval corpus-approval --json
-pm rl loop resume tracker-live --approval corpus-approval --json
+```text
+pm rl corpus build --from-tracker <source-tracker> --file <path-to-loop-corpus.json> --output sealed.json
+pm rl loop run tracker-live --file sealed.json --approval <approval-id> --json
+pm rl loop resume tracker-live --approval <approval-id> --json
 ```
 
 For the shipped bounds, the approval's JSON is
@@ -594,11 +581,15 @@ source commits. Release changelogs and GitHub provenance also require Git.
 
 ## Development
 
-```bash
+These commands are for a pm-rl checkout. The GitHub previews require a GitHub account.
+To test local changes in a consumer project, run `npm run build` and `npm pack --ignore-scripts`
+in the checkout, then use `pm package install <archive> --project` in the consumer.
+
+```text
 npm ci
-./node_modules/.bin/pm package install npm:pm-github@2026.10.4 --project
-./node_modules/.bin/pm github import unbraind/pm-rl --state open --atomic --dry-run
-./node_modules/.bin/pm github sync --repo unbraind/pm-rl --dry-run
+npx pm package install npm:pm-github --project
+npx pm github import unbraind/pm-rl --state open --atomic --dry-run
+npx pm github sync --repo unbraind/pm-rl --dry-run
 npm run typecheck
 npm run docstring       # hard 100% documented declarations
 npm run coverage        # hard 100% statements / lines / branches / functions
@@ -607,7 +598,7 @@ npm run changelog:check
 
 The tracked managed-extension manifest records `pm-github`, but its installed
 code is ignored by Git. `npm ci` does not restore that project extension in a
-fresh checkout, so install the pinned package before using `pm github`.
+fresh checkout, so install it before using `pm github`.
 The import and sync commands above only preview changes. When you run them
 manually, review issue bodies, provenance, and the proposed PM diff for private
 data and duplicates before any import or push. The scheduled issue sync in
@@ -750,7 +741,7 @@ current capacity and evidence under the SDK workspace lease before its single
 atomic item write. Deterministic refusals preserve authoritative tracker bytes;
 SDK read indexes, usage observations and renewable locks remain derived state.
 
-```bash
+```text
 pm rl eval plan register --file examples/sequential-evaluation-plan.json --json
 # Create the collection run and candidate after the plan is sealed.
 # Each file includes every member in the first declared complete unit prefix.
@@ -816,10 +807,10 @@ exact observation and independent-unit counts, objective, bounded reward scale,
 criterion and fixed stopping rule **before creating a candidate or its collection
 runs**. The plan also pins the incumbent generation's provenance hash. The
 [example plan](examples/evaluation-plan.json) and [paired observations](examples/evaluation-observations.json)
-form a powered synthetic positive control:
+form a powered synthetic positive control. Use a project with pm-rl installed
+and adapt the example files to its canonical item IDs.
 
-```bash
-pm init rl --defaults
+```text
 pm rl generation register rl-seed --base-checkpoint checkpoint
 pm rl eval plan register --file examples/evaluation-plan.json
 pm rl eval plan show rl-candidate --json
@@ -1073,16 +1064,17 @@ See [the consent, budget and promotion contract](docs/shadow-policy.md) and [reg
 
 ## Portable policy explanation cards
 
-Export a minimized explanation before moving a learned policy to another agent or backend:
+To move a learned policy, use its Generation ID to export a card. Save the JSON
+result's unwrapped `details` as `card.json` before running replay or adoption.
 
-```sh
-pm rl policy-card export rl-programme-g1 --json
-pm rl policy-card export rl-programme-g1
+```text
+pm rl policy-card export <generation-id> --json
+pm rl policy-card export <generation-id>
 pm rl policy-card replay --file card.json --json
 pm rl policy-card adopt --file card.json --json
 ```
 
-Save the JSON result's unwrapped `details` as `card.json`. Cards contain scope and policy digests, allowed explanation actions, numeric limits, regression diagnostics and exact replayable evidence references. They omit training examples, policy parameters and credentials. Adoption checks the complete ancestry to the root, including every retained card and its evidence. Policy identity binds content-addressed artifacts plus configuration; unfitted proposals use a separate proposal digest. Transient read errors remain retryable and leave the programme resumable. Missing provenance blocks adoption checks; a card grants no execution authority. Recursive candidates, proposals and promotion outcomes retain cards automatically, so later improvers can inspect earlier wins and losses. These commands work without Git. See the [SDK, format, refusals and public-copy evidence](docs/policy-cards.md).
+Cards contain scope and policy digests, allowed explanation actions, numeric limits, regression diagnostics and exact replayable evidence references. They omit training examples, policy parameters and credentials. Adoption checks the complete ancestry to the root, including every retained card and its evidence. Policy identity binds content-addressed artifacts plus configuration; unfitted proposals use a separate proposal digest. Transient read errors remain retryable and leave the programme resumable. Missing provenance blocks adoption checks; a card grants no execution authority. Recursive candidates, proposals and promotion outcomes retain cards automatically, so later improvers can inspect earlier wins and losses. These commands work without Git. See the [SDK, format, refusals and public-copy evidence](docs/policy-cards.md).
 
 ### Complete decision evidence
 
@@ -1119,7 +1111,7 @@ limit. SDK canonicalization remains authoritative. New promotion journal names
 hash the canonical target ID and include a fresh nonce, avoiding long filenames.
 An unsupported legacy value refuses only the requested SDK/filesystem operation,
 with a typed code, the value and a remedy; its record remains readable/exportable.
-See the [published-writer fixture and compatibility proof](test/fixtures/README-compatibility.md).
+See the [published-writer fixture and compatibility proof](https://github.com/unbraind/pm-rl/blob/main/test/fixtures/README-compatibility.md).
 
 SDK and CLI references pass shared operation validation before SDK use.
 New identifiers pass the strict `identifier` schema. Native item aliases are
@@ -1160,7 +1152,7 @@ still produces a typed refusal and leaves the foreign directory unchanged.
 Any residue belongs to the original directory. Older hosts and the pathname
 fallback can still leave an empty lock at the replacement target
 ([pm-cli#1652](https://github.com/unbraind/pm-cli/issues/1652)).
-The broader [pm-rl-confined-sdk-locks](.agents/pm/tasks/pm-rl-confined-sdk-locks.toon)
+The broader [pm-rl-confined-sdk-locks](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-confined-sdk-locks.toon)
 acceptance also covers fencing and release and remains open.
 State refusals have
 codes `rl_identifier_invalid` or `rl_state_path_invalid` and a `required` remedy:
@@ -1231,10 +1223,11 @@ Run `pm rl influence run --file examples/training-influence.json` for explicitly
 ## Bounded proposal programs
 
 `pm rl proposer validate --file examples/proposer-program.json` validates a sealed
-proposal algorithm before effects. Run the bounded evolution in an explicitly initialized scratch tracker:
+proposal algorithm before effects. Use a separate initialized project with pm-rl,
+a sealed dataset and a resource approval to run a bounded evolution.
 
-```sh
-pm --pm-path <scratch-tracker> rl proposer run <id> --file <config.json> \
+```text
+pm --pm-path <scratch-project>/.agents/pm rl proposer run <id> --file <config.json> \
   --dataset <sealed-improver-data> --approval <decision>
 ```
 
@@ -1265,12 +1258,14 @@ tracker means; Bonferroni covers both tasks and all planned generations plus the
 final audit. Each adaptive generation receives fresh meta trackers. The existing
 inner, outer, protected-cohort and resource gates remain necessary.
 
-```sh
-scratch=$(mktemp -d)
-# Initialize/install pm-rl and record the resource approval in this scratch tracker.
-pm --pm-path "$scratch/.agents/pm" rl proposer run transfer-study --file examples/proposer-program.json \
-  --dataset sealed-public-corpus --approval resource-decision --json
-pm --pm-path "$scratch/.agents/pm" rl proposer transfer replay EVALUATION_SHA256 --json
+Run the study with your sealed dataset and approval Decision. `--pm-path` names the separate project explicitly, because a
+run spends its budget and a `PM_PATH` in your shell would win over the folder you are in. Use the resulting evaluation
+digest for replay.
+
+```text
+pm --pm-path <scratch-project>/.agents/pm rl proposer run transfer-study --file <path-to-proposer-program.json> \
+  --dataset <sealed-public-corpus> --approval <approval-id> --json
+pm --pm-path <scratch-project>/.agents/pm rl proposer transfer replay <evaluation-digest> --json
 ```
 
 Live runs write their native records into an explicit scratch tracker, outside

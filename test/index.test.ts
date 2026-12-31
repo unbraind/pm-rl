@@ -764,7 +764,7 @@ test("repeated realistic metric batches retain every event with measured bounded
   context.diagnostic(`${batches * eventsPerBatch} events: ${canonicalInputBytes} input bytes, ${storedSegmentBytes} segment bytes, ${historyBytes} total history bytes`);
 });
 
-test("domain commands reject missing arguments, options, wrong item types, and absent SDK injection", async (testContext) => {
+test("domain commands reject missing arguments, options and wrong item types and can run without SDK injection", async () => {
   const { pmRoot, harness } = await workspace();
   await assert.rejects(harness.runCommand({ command: "rl env show", pmRoot }), /requires an environment id/);
   await assertMissingHostOption(harness, { command: "rl run finish", pmRoot, args: ["unknown"] }, "--reason");
@@ -779,19 +779,6 @@ test("domain commands reject missing arguments, options, wrong item types, and a
   assert.equal(listed.details?.count, 0, "the public real-client fallback must work while the harness omits sdk");
   const command = RL_COMMANDS.find((candidate) => candidate.name === "rl env list");
   assert.ok(command?.run !== undefined);
-  const observedAuthors: string[] = [];
-  const originalFactory = PmClient.forActiveExtensionHost;
-  testContext.mock.method(PmClient, "forActiveExtensionHost", (...args: Parameters<typeof PmClient.forActiveExtensionHost>) => {
-    observedAuthors.push(args[0].author ?? "");
-    return originalFactory(...args);
-  });
-  const direct = await command.run({ command: "rl env list", args: [], options: {}, global: {}, pm_root: pmRoot }) as RlCommandResult;
-  assert.equal(direct.details?.count, 0);
-  const blankAuthor = await command.run({ command: "rl env list", args: [], options: {}, global: { author: "   " }, pm_root: pmRoot }) as RlCommandResult;
-  assert.equal(blankAuthor.details?.count, 0);
-  const explicitAuthor = await command.run({ command: "rl env list", args: [], options: {}, global: { author: "direct-test" }, pm_root: pmRoot }) as RlCommandResult;
-  assert.equal(explicitAuthor.details?.count, 0);
-  assert.deepEqual(observedAuthors, ["pm-rl", "pm-rl", "direct-test"]);
   const client = new PmClient({ pmRoot, author: "injected-test" });
   const injectedSdk = { client } as NonNullable<CommandHandlerContext["sdk"]>;
   const injected = await command.run({ command: "rl env list", args: [], options: {}, global: {}, pm_root: pmRoot, sdk: injectedSdk }) as RlCommandResult;
@@ -828,21 +815,56 @@ test("metric history reads refuse an SDK omission envelope even after requesting
   );
 });
 
-test("fallback author normalization resolves absent and blank to pm-rl while an explicit author remains direct", async (testContext) => {
-  const { pmRoot } = await workspace();
-  const command = RL_COMMANDS.find((candidate) => candidate.name === "rl env list");
+test("fallback mutations honor the option, environment and project author on real trackers", async () => {
+  const { root, pmRoot } = await workspace();
+  const command = RL_COMMANDS.find((candidate) => candidate.name === "rl env register");
   assert.ok(command?.run !== undefined);
-  const observedAuthors: string[] = [];
-  const originalFactory = PmClient.forActiveExtensionHost;
-  testContext.mock.method(PmClient, "forActiveExtensionHost", (...args: Parameters<typeof PmClient.forActiveExtensionHost>) => {
-    observedAuthors.push(args[0].author ?? "");
-    return originalFactory(...args);
-  });
-  const direct = await command.run({ command: "rl env list", args: [], options: {}, global: {}, pm_root: pmRoot }) as RlCommandResult;
-  assert.equal(direct.details?.count, 0);
-  const blankAuthor = await command.run({ command: "rl env list", args: [], options: {}, global: { author: "   " }, pm_root: pmRoot }) as RlCommandResult;
-  assert.equal(blankAuthor.details?.count, 0);
-  const explicitAuthor = await command.run({ command: "rl env list", args: [], options: {}, global: { author: "direct-test" }, pm_root: pmRoot }) as RlCommandResult;
-  assert.equal(explicitAuthor.details?.count, 0);
-  assert.deepEqual(observedAuthors, ["pm-rl", "pm-rl", "direct-test"]);
+  const previousAuthor = process.env.PM_AUTHOR;
+  try {
+    delete process.env.PM_AUTHOR;
+    for (const [expected, global] of [
+      ["pm-rl-test", undefined],
+      ["environment-author", { author: "   " }],
+      ["explicit-author", { author: "explicit-author" }],
+    ] as const) {
+      const file = join(root, `${expected}.json`);
+      writeFileSync(file, JSON.stringify({ ...SPEC, name: expected }));
+      const result = await command.run({ command: "rl env register", args: [], options: { file }, pm_root: pmRoot,
+        ...(global === undefined ? {} : { global }),
+      } as CommandHandlerContext) as RlCommandResult;
+      const history = readFileSync(join(pmRoot, "history", `${result.id}.jsonl`), "utf8");
+      assert.equal(JSON.parse(history.split("\n")[0]).author, expected);
+      process.env.PM_AUTHOR = "environment-author";
+    }
+  } finally {
+    if (previousAuthor === undefined) delete process.env.PM_AUTHOR;
+    else process.env.PM_AUTHOR = previousAuthor;
+  }
+});
+
+test("loop promotion uses the project author and explains an incomplete approval without global options", async () => {
+  const { pmRoot } = await workspace();
+  const command = RL_COMMANDS.find((candidate) => candidate.name === "rl loop run");
+  assert.ok(command?.run !== undefined);
+  const client = new PmClient({ pmRoot, author: "pm-rl-test" });
+  const approval = await client.create({ type: "Decision", title: "Allow one promotion" });
+  const context = {
+    command: "rl loop run", args: ["author-loop"], pm_root: pmRoot,
+    options: { file: "examples/loop-bandit.json", approval: approval.item.id },
+  } as unknown as CommandHandlerContext;
+  const previousAuthor = process.env.PM_AUTHOR;
+  delete process.env.PM_AUTHOR;
+  try {
+    await assert.rejects(command.run(context), (error: unknown) => isPmCliExpectedError(error)
+      && error.context.code === "approval_missing_spec"
+      && error.context.item_id === approval.item.id
+      && /permitted_promotions/.test(String(error.context.required)));
+    await client.update(approval.item.id, { body: '```json\n{"permitted_promotions":1}\n```' });
+    const result = await command.run(context) as RlCommandResult;
+    const generations = result.details?.generations as { promoted: boolean; promoted_by: string }[];
+    assert.equal(generations[0]?.promoted, true);
+    assert.equal(generations[0].promoted_by, "pm-rl-test");
+  } finally {
+    if (previousAuthor !== undefined) process.env.PM_AUTHOR = previousAuthor;
+  }
 });
