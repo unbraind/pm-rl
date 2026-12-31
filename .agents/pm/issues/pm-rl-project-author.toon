@@ -1,0 +1,21 @@
+id: pm-rl-project-author
+title: Loops and promotions record pm-rl although the project has a default author
+description: Every command of pm-rl named pm-rl as author when --author was missing. pm looks at PM_AUTHOR and at the default author of the project first. So the history of one project named two authors for the same person.
+type: Issue
+status: closed
+priority: 2
+tags[1]: author
+created_at: "2026-12-31T16:45:34.737Z"
+updated_at: "2026-12-31T16:45:38.341Z"
+closed_at: "2026-12-31T16:45:38.319Z"
+completed_at: "2026-12-31T16:45:38.319Z"
+author: claude-orchestrator
+acceptance_criteria: "Loops, promotions, meta and proposer runs record the author that pm create records in the same project, in the items and in the transaction journal."
+resolution: invocationAuthor in index.ts for the journal; the client leaves a project default to pm.
+expected_result: The history names the author of the project.
+actual_result: "Three promotions of the demo record agent-a; 28 tests pass, and the regression fails with the old code."
+files[2]{path,scope}:
+  index.ts,project
+  test/index.test.ts,project
+close_reason: All commands resolve the author through resolveAuthorIdentity of the SDK.
+body: ""

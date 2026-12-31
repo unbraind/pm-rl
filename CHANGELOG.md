@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed
+
+- Loops and promotions record pm-rl although the project has a default author ([pm-rl-project-author](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/issues/pm-rl-project-author.toon))
+
+### Other
+
+- Make the pm-rl README runnable from a fresh project ([pm-rl-readme-walk-1231](https://github.com/unbraind/pm-rl/blob/main/.agents/pm/tasks/pm-rl-readme-walk-1231.toon))
+
 ### Dependencies
 
 - Bump jscpd ([#306](https://github.com/unbraind/pm-rl/pull/306))
