@@ -587,9 +587,9 @@ in the checkout, then use `pm package install <archive> --project` in the consum
 
 ```text
 npm ci
-pm package install npm:pm-github --project
-pm github import unbraind/pm-rl --state open --atomic --dry-run
-pm github sync --repo unbraind/pm-rl --dry-run
+npx pm package install npm:pm-github --project
+npx pm github import unbraind/pm-rl --state open --atomic --dry-run
+npx pm github sync --repo unbraind/pm-rl --dry-run
 npm run typecheck
 npm run docstring       # hard 100% documented declarations
 npm run coverage        # hard 100% statements / lines / branches / functions
@@ -1227,7 +1227,7 @@ proposal algorithm before effects. Use a separate initialized project with pm-rl
 a sealed dataset and a resource approval to run a bounded evolution.
 
 ```text
-pm rl proposer run <id> --file <config.json> \
+pm --pm-path <scratch-project>/.agents/pm rl proposer run <id> --file <config.json> \
   --dataset <sealed-improver-data> --approval <decision>
 ```
 
@@ -1258,13 +1258,14 @@ tracker means; Bonferroni covers both tasks and all planned generations plus the
 final audit. Each adaptive generation receives fresh meta trackers. The existing
 inner, outer, protected-cohort and resource gates remain necessary.
 
-From the separate project, run the study with your sealed dataset and approval
-Decision. Use the resulting evaluation digest for replay.
+Run the study with your sealed dataset and approval Decision. `--pm-path` names the separate project explicitly, because a
+run spends its budget and a `PM_PATH` in your shell would win over the folder you are in. Use the resulting evaluation
+digest for replay.
 
 ```text
-pm rl proposer run transfer-study --file <path-to-proposer-program.json> \
+pm --pm-path <scratch-project>/.agents/pm rl proposer run transfer-study --file <path-to-proposer-program.json> \
   --dataset <sealed-public-corpus> --approval <approval-id> --json
-pm rl proposer transfer replay <evaluation-digest> --json
+pm --pm-path <scratch-project>/.agents/pm rl proposer transfer replay <evaluation-digest> --json
 ```
 
 Live runs write their native records into an explicit scratch tracker, outside
