@@ -6190,6 +6190,6 @@ function activate(api: ExtensionApi): void {
 
 export default defineExtension({
   name: "pm-rl",
-  version: "2027.1.1",
+  version: "2027.1.2",
   activate,
 });
