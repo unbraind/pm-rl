@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027.1.2 - 2027-01-02
+
+### Dependencies
+
+- Bump minimatch from 11.0.10 to 11.0.33 ([#309](https://github.com/unbraind/pm-rl/pull/309))
+
 ## 2027.1.1 - 2027-01-01
 
 ### Fixed
